@@ -6,6 +6,7 @@
 //  - any block, or ((block ref)), drawn inside a #drop block → struck through
 // Editing is untouched: the editor replaces the rendered content, so the style no longer applies.
 // Property areas are left alone.
+import { messages } from '../i18n'
 import { errorText, getHost } from '../lib/host'
 
 const LOG = '[drop]'
@@ -65,7 +66,7 @@ async function refresh (): Promise<void> {
     scheduleRefresh(3000)   // e.g. the DB worker is not ready right after startup
     if (!warned) {
       warned = true
-      await logseq.UI.showMsg(`删除线功能出错：${errorText(e)}`, 'error', { timeout: 8000 })
+      await logseq.UI.showMsg((await messages()).dropFailed(errorText(e)), 'error', { timeout: 8000 })
     }
   }
 }

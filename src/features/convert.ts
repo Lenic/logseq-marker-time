@@ -2,6 +2,7 @@
 //   @Name                  → [@Name]([[Name]])
 //   @done(2026-11-25 17:07) → tag #done + property done-time
 import type { BlockEntity, PageEntity } from '@logseq/libs/dist/LSPlugin'
+import { type Missing, messages } from '../i18n'
 import { errorText } from '../lib/host'
 import { MARKERS, type Marker, extract, hasMarker, isMarker } from './marker'
 import { hasMention, linkMentions } from './mention'
@@ -79,7 +80,7 @@ async function convert (uuid: string, depth = 0): Promise<void> {
     if (names.length) {
       console.log(LOG, 'linking mentions', uuid, { raw, text, names })
       await logseq.Editor.updateBlock(uuid, text)
-      await logseq.UI.showMsg('已链接：' + names.map(n => `@${n}`).join('，'), 'success', { timeout: 3000 })
+      await logseq.UI.showMsg((await messages()).linked(names), 'success', { timeout: 3000 })
       return convert(uuid, 1)   // re-read, then handle any markers in the same block
     }
   }
@@ -92,11 +93,12 @@ async function convert (uuid: string, depth = 0): Promise<void> {
   const missing = [...new Set(found.map(([m]) => m))]
     .filter(m => !propIdents[m] || !tagIds[m])
   if (missing.length) {
-    const what = missing.map(m => [!tagIds[m] && `标签 #${m}`, !propIdents[m] && `属性 ${m}-time`]
-      .filter(Boolean).join(' 和 ')).join('、')
-    const msg = `未转换：找不到 ${what}（详情见开发者工具 Console 中的 [marker-time] 日志）`
-    console.warn(LOG, msg, { uuid, raw })
-    await logseq.UI.showMsg(msg, 'warning', { timeout: 6000 })
+    const what: Missing[] = missing.map(m => ({
+      tag: tagIds[m] ? undefined : m,
+      prop: propIdents[m] ? undefined : `${m}-time`
+    }))
+    console.warn(LOG, 'not converted, missing tag/property', what, { uuid, raw })
+    await logseq.UI.showMsg((await messages()).notConverted(what), 'warning', { timeout: 6000 })
     return
   }
 
@@ -106,9 +108,7 @@ async function convert (uuid: string, depth = 0): Promise<void> {
     await logseq.Editor.addBlockTag(uuid, tagIds[marker]!)
     await logseq.Editor.upsertBlockProperty(uuid, propIdents[marker]!, time)
   }
-  await logseq.UI.showMsg(
-    '已转换：' + found.map(([m, t]) => `#${m} ${t}`).join('，'),
-    'success', { timeout: 3000 })
+  await logseq.UI.showMsg((await messages()).converted(found), 'success', { timeout: 3000 })
 }
 
 // Process queued blocks, but never the one still being edited.
@@ -124,7 +124,7 @@ async function drain (): Promise<void> {
         await convert(uuid)
       } catch (e) {
         console.error(LOG, 'failed', uuid, e)
-        await logseq.UI.showMsg(`转换失败：${errorText(e)}`, 'error', { timeout: 8000 })
+        await logseq.UI.showMsg((await messages()).convertFailed(errorText(e)), 'error', { timeout: 8000 })
       }
     }
   } finally {
@@ -157,7 +157,7 @@ export async function init (): Promise<void> {
   logseq.App.onCurrentGraphChanged(async () => {
     await loadSchemaWithRetry()
     const graph = await logseq.App.getCurrentGraph().catch(() => null)
-    await logseq.UI.showMsg(`Marker Time：已切换到图谱 ${graph && graph.name ? graph.name : ''}`, 'success', { timeout: 2000 })
+    await logseq.UI.showMsg((await messages()).graphSwitched(graph && graph.name ? graph.name : ''), 'success', { timeout: 2000 })
   })
   setInterval(drain, 700)
   console.log(LOG, 'ready')

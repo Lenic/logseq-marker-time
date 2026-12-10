@@ -5,6 +5,7 @@
 // Read-only blocks don't enter edit mode on click, so text can be drag-selected and copied.
 // Option+Enter edits the selected (or else the hovered) read-only block.
 // This is a guard against accidental edits, not write protection.
+import { editShortcut, messages } from '../i18n'
 import { getHost } from '../lib/host'
 
 const LOG = '[readonly]'
@@ -228,7 +229,7 @@ function hint (): void {
   const now = Date.now()
   if (now - lastHint < 3000) return
   lastHint = now
-  logseq.UI.showMsg('只读块：按 ⌥ Enter 编辑', 'warning', { timeout: 2000 })
+  messages().then(m => logseq.UI.showMsg(m.readonlyHint(editShortcut()), 'warning', { timeout: 2000 }))
 }
 
 // Backstop for every other way into the editor (Enter on a selection, arrow keys, ...)
