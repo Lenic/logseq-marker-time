@@ -1,0 +1,10 @@
+{
+  "name": "logseq-marker-time",
+  "version": "0.1.1",
+  "description": "Convert @done(…) markers into #done tag + done-time property, @Name into [@Name]([[Name]]), lock blocks under readonly=true against click-to-edit (Option+Enter edits), and keep the page-ref hover preview open while the mouse rests on the link (workaround for a Logseq 2.0.2 bug)",
+  "main": "index.html",
+  "logseq": {
+    "id": "marker-time",
+    "title": "Marker Time"
+  }
+}
