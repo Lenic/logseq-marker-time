@@ -3,6 +3,7 @@ import type { Snapshot } from '../src/model/plan';
 
 import { describe, expect, it } from 'vitest';
 
+import { ENABLED_PROPERTY } from '../src/model/markers';
 import { planMarker } from '../src/model/plan';
 
 import { enabledProperty, entity, healthyMarker, pluginProperty, pluginTag } from './fixtures';
@@ -13,11 +14,11 @@ function snapshot(entities: Entity[]): Snapshot {
   const own = (ident: string): Entity | null => entities.find((e) => e.ident === ident) ?? null;
   return {
     marker: 'done',
-    named: { tag: named('done'), time: named('done-time'), enabled: named('enabled') },
+    named: { tag: named('done'), time: named('done-time'), enabled: named(ENABLED_PROPERTY) },
     own: {
       tag: own(pluginTag('done')),
       time: own(pluginProperty('done-time')),
-      enabled: own(pluginProperty('enabled')),
+      enabled: own(pluginProperty(ENABLED_PROPERTY)),
     },
   };
 }
@@ -96,8 +97,8 @@ describe('planMarker', () => {
         entity({ title: 'done-time', kind: 'property', ident: ':user.property/done-time' }),
       ],
       [
-        'a user property is called "enabled"',
-        entity({ title: 'Enabled', kind: 'property', ident: ':user.property/enabled' }),
+        'a user property has the switch property’s name',
+        entity({ title: 'Marker-Enabled', kind: 'property', ident: ':user.property/marker-enabled' }),
       ],
       ['a page in the recycle bin has the name', entity({ title: 'done', kind: 'page', deleted: true })],
     ])('%s', (_, other) => {

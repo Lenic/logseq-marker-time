@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { toEntities, toEntity } from '../src/model/entity';
-import { PLUGIN_ID } from '../src/model/markers';
+import { ENABLED_PROPERTY, PLUGIN_ID } from '../src/model/markers';
 
 // Pull results as the plugin API returned them in the plugin-dev graph (2026-12-11)
 const TAG = {
   ident: `:plugin.class.${PLUGIN_ID}/done`,
-  [`:plugin.property.${PLUGIN_ID}/enabled`]: true,
+  [`:plugin.property.${PLUGIN_ID}/${ENABLED_PROPERTY}`]: true,
   tags: [{ ident: ':logseq.class/Tag' }],
   id: 199,
   name: 'done',

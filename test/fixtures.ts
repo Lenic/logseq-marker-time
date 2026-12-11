@@ -4,7 +4,7 @@ import type { Graph } from '../src/logseq/graph';
 import type { Entity } from '../src/model/entity';
 import type { PropertySchema } from '../src/model/plan';
 
-import { PLUGIN_ID } from '../src/model/markers';
+import { ENABLED_PROPERTY, PLUGIN_ID } from '../src/model/markers';
 
 let nextId = 1000;
 
@@ -87,7 +87,7 @@ export function fakeGraph(entities: Entity[] = [], options: FakeOptions = {}): F
     setBlockProperty(uuid, ident, value) {
       write(`setBlockProperty ${uuid} ${ident} ${String(value)}`);
       const e = graph.entities.find((x) => x.uuid === uuid);
-      if (e && ident === pluginProperty('enabled')) e.enabled = value === true;
+      if (e && ident === pluginProperty(ENABLED_PROPERTY)) e.enabled = value === true;
       return Promise.resolve();
     },
     open() {
@@ -97,7 +97,7 @@ export function fakeGraph(entities: Entity[] = [], options: FakeOptions = {}): F
   return graph;
 }
 
-// A marker set up correctly: tag, time property (and the shared enabled property)
+// A marker set up correctly: tag, time property (and the shared switch property)
 export function healthyMarker(marker: string, enabled = false): Entity[] {
   const time = entity({
     title: `${marker}-time`,
@@ -112,9 +112,9 @@ export function healthyMarker(marker: string, enabled = false): Entity[] {
 
 export function enabledProperty(): Entity {
   return entity({
-    title: 'enabled',
+    title: ENABLED_PROPERTY,
     kind: 'property',
-    ident: pluginProperty('enabled'),
+    ident: pluginProperty(ENABLED_PROPERTY),
     type: 'checkbox',
     hidden: true,
   });

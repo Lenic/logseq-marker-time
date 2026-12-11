@@ -127,7 +127,7 @@
   - 内部名字：`plugin.class.<插件ID>/done`、`plugin.property.<插件ID>/done-time`，没有随机后缀。
   - 选择理由：插件能自己修改（改类型、增删标签属性、开关隐藏）；datetime 值**不会**链接到日记页（用户明确不要这个功能）；不带后缀。
   - 这些标签和属性**必须由插件创建**：用户在界面里建的总带随机后缀，而且在用户命名空间里。
-- 开关属性：`plugin.property.<插件ID>/enabled`，复选框类型，默认隐藏，**写在每个标记标签本身上**（是标签自己的属性，不是标签属性）。12-11 实测可行：标签的标签属性仍然只有 `xx-time`；因为默认隐藏，标签页上看不到它。
+- 开关属性：`plugin.property.<插件ID>/marker-enabled`（12-11 用户决定不用 `enabled`：这个名字太常见，图谱里有同名的用户属性时会算冲突，6 个标记都打不开），复选框类型，默认隐藏，**写在每个标记标签本身上**（是标签自己的属性，不是标签属性）。12-11 实测可行：标签的标签属性仍然只有 `xx-time`；因为默认隐藏，标签页上看不到它。
 - 其他用户标签和属性在用户命名空间（`user.class/…`、`user.property/…`），内部名字不带后缀。
 - **不兼容旧图谱**：旧方案（用户命名空间的标记标签和属性）的数据不再使用。
 - **不做的功能**：只输入 `#done` 而没有时间时，自动记录当前时间。（Logseq 的默认值只支持文本、数字、复选框，datetime 不能设默认值。）
@@ -140,20 +140,20 @@
 - 对话框列出 6 个标记，**每个一个开关**，都做成复选框的样子。
 - 总开关不保存，由 6 个开关推算：全开、全关，或者部分打开（显示成半选的复选框）。点总开关就是「全部打开 / 全部关闭」；其中某项失败时，其他项照常处理。
 - **没有初始化按钮**，插件设置里也不存任何东西。状态都在图谱里，所以按图谱分开。
-- 打开对话框时，每一行显示标签上 `enabled` 的值（标签不存在就是关闭），这时不做检查。
+- 打开对话框时，每一行显示标签上 `marker-enabled` 的值（标签不存在就是关闭），这时不做检查。
 - **打开开关时**，检查并初始化这个标记：
-  - 插件自己的标签和属性已经存在并且正确：直接把 `enabled` 设为真。
-  - 缺的就创建（标签、`xx-time` 属性、`enabled` 属性）。
+  - 插件自己的标签和属性已经存在并且正确：直接把 `marker-enabled` 设为真。
+  - 缺的就创建（标签、`xx-time` 属性、`marker-enabled` 属性）。
   - 存在但配置不对：先尝试**自动修正**，修正成功后用 **toast** 告诉用户改了什么（瞟一眼就行，不打扰）；修正失败就报错并停止，由用户自己改。
   - 已有同名的**普通页面**（不是标签）：报错，要求用户先把这个页面改名，否则不建标签。
   - **冲突**：标题相同（不区分大小写）、但不在本插件命名空间里的标签或属性（用户命名空间的、其他插件的，例如旧插件的 `plugin.property.marker-time/done-time`），报错，由用户自己删掉后再打开。界面上根本分不出它们。
   - 出错时开关保持关闭，在这一行用**红字**显示原因。**错误不保存**：关掉对话框再打开，只显示关闭状态，不再显示错误。
-- **关闭开关时**：只把 `enabled` 设为假，不删除任何东西。
+- **关闭开关时**：只把 `marker-enabled` 设为假，不删除任何东西。
 - 「配置正确」的标准（也是自动修正的范围）：
   - 标签标题是 `done`，属性标题是 `done-time`
   - `done-time` 是 datetime、单值、默认隐藏
   - `done` 标签的标签属性**只有** `done-time`
-  - `enabled` 是复选框类型、默认隐藏
+  - `marker-enabled` 是复选框类型、默认隐藏
 
 ### 5.2 标记转换
 
@@ -167,7 +167,7 @@
 - **转换前实时检查**这个标记：
   - 开关关着：静默保留原文。
   - 标签或属性找不到：只提示，让用户到设置中打开开关，转换时不创建。
-  - 配置不对：先尝试自动修正，修正成功就继续转换；修不好就不转换，把这个标签的 `enabled` 设为关闭，用 toast 告诉用户原因，由用户到设置中重新打开。
+  - 配置不对：先尝试自动修正，修正成功就继续转换；修不好就不转换，把这个标签的 `marker-enabled` 设为关闭，用 toast 告诉用户原因，由用户到设置中重新打开。
 - **只认插件命名空间**里的标签和属性，不按标题查找；每次转换前重新读取，不用缓存。
 - **重复的标记**：块上已经有 `#done`（包括同一块里前面的 `@done(…)` 刚转换出来的），再出现的 `@done(…)` 就算重复。重复的不转换、保留原文，用 toast 提示用户；其他能转换的照常转换并删掉标记文字。例如一块里有两个 `@done(…)`，靠前的转换，后面的保留。
 - **时间格式**：`2026-12-11 11:49`、`2026-12-11`（按 00:00）、`2026-12-11T11:49:05`，按本机当地时间解释。格式不对或日期不存在（例如 2 月 30 日）：不转换，提示。
@@ -181,7 +181,7 @@
   1. **骨架和工具链**：清掉旧功能，只留构建配置、国际化框架、测试；Node 26、pnpm（corepack）、TypeScript 6、Vitest 5、ESLint、Prettier；插件 ID 改为 UUID。——**12-11 已完成并提交**。用户已在 Logseq 里卸载旧插件 `marker-time`、加载新插件，在 `plugin-dev` 上确认能启动。
   2. **设置对话框**（第 5.1 节）：**12-11 已完成并提交**。用户确认了草图、工具栏图标 `ti-clock-check`，以及冲突提示后面加「查看」链接（点了关掉对话框，跳到那个同名的东西）。在 `plugin-dev` 上实测通过：冲突提示、创建、自动修正的 toast、总开关、Esc、深色主题。对话框垂直居中，免得被右上角的 toast 盖住。
      - 代码结构：`src/model/`（纯逻辑：`plan.ts` 根据快照算出阻止原因或步骤）、`src/logseq/graph.ts`（API 薄接口）、`src/features/switch.ts`（反复「读快照 → 计划 → 执行」，最多 3 轮，还有步骤就算修不好）、`src/ui/`（对话框）。测试用 `test/fixtures.ts` 里的假图谱。
-     - 待用户确认：`enabled` 也按冲突规则检查，所以图谱里有用户自己的 `enabled` 属性时，**6 个标记都打不开**。
+     - 开关属性改名为 `marker-enabled`，单独提交了一次（用户选的方案 b）。
   3. **标记转换**（第 5.2 节）。
 - 所有功能完成后由用户手工合并到 `main`。
 - 旧分支 `fix-conversion-and-datetime` 已废弃并删除（最后提交 `32223e8`）。它的两条修复思路已写进第 5.2 节：每次转换前重新读取、先加标签属性最后删文字；datetime 写本地时间的毫秒时间戳。
@@ -239,14 +239,15 @@
 - `createTag` 遇到**完全相同的内部名字**时返回已有的标签，不会重复建。`upsertProperty` 也一样（新建的属性 uuid 由内部名字决定，形如 `00000002-…`）。
 - **查冲突的方法**：`:block/name` 是标题转小写，用它查出所有同名实体，内部名字不是本插件的就算冲突。普通页面的 `:block/tags` 是 `:logseq.class/Page`，标签是 `:logseq.class/Tag`。
 - 查找 API：`getTag` 接受内部名字（带不带开头的 `:` 都行）；`getTag(名字)` 返回一个；`getTagsByName(名字)` 返回**所有**同名标签，包括插件标签（所以 `#drop` 删除线按名字也能找到插件标签，但会混进同名的用户标签）；`getProperty(名字)` 返回插件自己的属性。
-- `getBlockProperties(标签uuid)` 返回的 key 是完整内部名字，例如 `:plugin.property.<ID>/enabled`。
+- `getBlockProperties(标签uuid)` 返回的 key 是完整内部名字，例如 `:plugin.property.<ID>/marker-enabled`。
 - **自动修正实测可行**（12-11，属性还没有值时）：
   - 类型、单值/多值、默认隐藏：`upsertProperty('done-time', {type, cardinality, hide})` 就能改回。按短名字调用时，对应到插件自己的属性（按内部名字，不看标题）。
   - 标签属性：先 `removeBlockProperty(标签uuid, ':logseq.property.class/properties')`，再 `upsertBlockProperty(标签uuid, ':logseq.property.class/properties', [属性id])`。
   - 标题被改：`renamePage(uuid, '原来的名字')` 对标签和属性都有效。按名字查不到改了名的实体，所以插件自己的实体要按内部名字查。
-- 从插件里用 `logseq.DB.datascriptQuery` 取 pull 结果，key 会被改写：`id`、`uuid`、`ident`、`title`、`name`、`tags`、`cardinality`（值是 `:db.cardinality/one`），其余保留完整名字，例如 `:logseq.property/type`、`:logseq.property/hide?`、`:logseq.property.class/properties`、`:plugin.property.<ID>/enabled`。没设置的属性不会出现在结果里。
+- 从插件里用 `logseq.DB.datascriptQuery` 取 pull 结果，key 会被改写：`id`、`uuid`、`ident`、`title`、`name`、`tags`、`cardinality`（值是 `:db.cardinality/one`），其余保留完整名字，例如 `:logseq.property/type`、`:logseq.property/hide?`、`:logseq.property.class/properties`、`:plugin.property.<ID>/marker-enabled`。没设置的属性不会出现在结果里。
 - 在块里输入 `#confirm` 再按 Esc，会建出用户标签 `user.class/confirm-<后缀>`，块的标题变成 `typed #[[<标签uuid>]]`。
-- `plugin-dev` 里保留了冲突样本：普通页面 `date`、普通页面 `Revert`、用户标签 `confirm`（在页面 `mt-exp` 的块里），以及插件标签 `done`（带 `done-time`、`enabled = true`）。
+- `plugin-dev` 里保留了冲突样本：普通页面 `date`、普通页面 `Revert`、用户标签 `confirm`（在页面 `mt-exp` 的块里），以及插件标签 `done`、`update`、`drop`（都已打开，`marker-enabled = true`）。
+- 还留着一个改名前的旧属性 `plugin.property.<ID>/enabled`，已经没有值了。`removeProperty('enabled')`、`removeProperty(内部名字)`、`delete_page(uuid)` 都删不掉它（12-11 实测），只能在界面里手动删。
 
 ### 编辑和保存
 
@@ -294,7 +295,7 @@
   - 去掉 `Readonly` 属性及其值、引用、视图；去掉回收站里的 `mt-migration-scratch`；去掉 1 个块上的旧版字段 `:block/pre-block?`。
 - **核对结果**：导入后重新导出逐条比较，71675 条记录全部一致，只多了 3 条 Logseq 自动补上的收藏夹引用。uuid、创建时间、修改时间都保留原值。
 - **数量**：done 2584、date 672、confirm 88、update 4、revert 1、drop 1。
-- **manka-2 里还没有 `enabled` 属性**：以后在 manka-2 上打开开关时，插件会建它，其他应该「全部正常」。
+- **manka-2 里还没有 `marker-enabled` 属性**：以后在 manka-2 上打开开关时，插件会建它，其他应该「全部正常」。
 - **待用户在界面中检查**：2026-12-10 日记页上「002-1876 …深色样式」的位置、`done` 标签页、日记页底部「Linked references」里不应再有当天完成的任务、两个查询块、收藏夹、「疑问」标签页。
 
 ## 10. 调试方法

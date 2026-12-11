@@ -161,7 +161,7 @@ export function createSettingsDialog(graph: Graph): SettingsDialog {
     masterBusy = true;
     update();
     try {
-      // One after another: they share the "enabled" property
+      // One after another: they share the switch property
       for (const row of rows) if (row.on !== target) await toggle(row);
     } finally {
       masterBusy = false;

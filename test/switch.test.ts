@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { isSwitchedOn, switchOff, switchOn } from '../src/features/switch';
+import { ENABLED_PROPERTY } from '../src/model/markers';
 
 import { enabledProperty, entity, fakeGraph, healthyMarker, pluginProperty, pluginTag } from './fixtures';
 
@@ -14,7 +15,7 @@ describe('switchOn', () => {
     const tag = graph.byIdent(pluginTag('done'));
     const time = graph.byIdent(pluginProperty('done-time'));
     expect(time).toMatchObject({ type: 'datetime', cardinality: 'one', hidden: true });
-    expect(graph.byIdent(pluginProperty('enabled'))).toMatchObject({ type: 'checkbox', hidden: true });
+    expect(graph.byIdent(pluginProperty(ENABLED_PROPERTY))).toMatchObject({ type: 'checkbox', hidden: true });
     expect(tag).toMatchObject({ tagPropertyIds: [time?.id], enabled: true });
     expect(await isSwitchedOn(graph, 'done')).toBe(true);
   });
@@ -26,7 +27,7 @@ describe('switchOn', () => {
     expect(graph.calls.filter((c) => !c.startsWith('setBlockProperty'))).toEqual([]);
   });
 
-  it('shares the enabled property between markers', async () => {
+  it('shares the switch property between markers', async () => {
     const graph = fakeGraph();
     await switchOn(graph, 'done');
     const result = await switchOn(graph, 'date');

@@ -9,17 +9,18 @@ export const MARKERS = ['done', 'date', 'confirm', 'update', 'revert', 'drop'] a
 export type Marker = (typeof MARKERS)[number];
 
 // The three entities a marker needs: its tag, its "<marker>-time" property, and the shared
-// "enabled" property that stores the marker's switch on the tag
+// switch property (role "enabled") that stores the marker's switch on the tag
 export type Role = 'tag' | 'time' | 'enabled';
 export type PropertyRole = Exclude<Role, 'tag'>;
 
-export const ENABLED_PROPERTY = 'enabled';
+// Not just "enabled": a user property of that name would block every marker (it is a conflict)
+export const ENABLED_PROPERTY = 'marker-enabled';
 
 export function isMarker(s: string): s is Marker {
   return (MARKERS as readonly string[]).includes(s);
 }
 
-// Title of the entity playing `role` for `marker`, e.g. "done", "done-time", "enabled"
+// Title of the entity playing `role` for `marker`, e.g. "done", "done-time", "marker-enabled"
 export function roleName(marker: Marker, role: Role): string {
   switch (role) {
     case 'tag':
