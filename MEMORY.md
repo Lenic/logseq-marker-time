@@ -1,0 +1,297 @@
+# 工作记忆：Marker Time 插件
+
+> 按 2026-12-11 讨论的最终结论整理，供以后的会话加载后继续工作。
+> 以后凡是改变了这里内容的讨论或改动，都要同步更新本文件。
+> 涉及代码的部分，以仓库里的实际代码为准。
+
+## 1. 项目概况
+
+- 一个 Logseq **DB 版**插件（Logseq 2.0.4），目录 `~/logseq-marker-time`，TypeScript，pnpm。
+- **现在正在按新的数据模型重做插件**（见第 5、6 节）。新插件先只做标记转换，其他功能以后逐个重新加。
+- `main` 上是旧插件（插件 ID `marker-time`，已由用户停用），有这些功能，新插件里暂时都没有：
+  - `@done(…)` 等时间标记转换为标签 + `xx-time` 属性（按用户命名空间、按标题查找，已过时）
+  - `@Name` 转换为链接
+  - `#drop` 删除线
+  - 只读锁
+  - 悬停预览修复（`preview-fix`）
+  - 提示信息国际化（en / zh-CN / ja）
+- 图谱：
+  - **`logseq_db_manka-2`**：业务图谱，12-11 按新规则重建（见第 9 节）。新插件完成前不要在上面启用插件。
+  - **`logseq_db_plugin-dev`**：开发用的测试图谱，可以随意改动。
+  - `logseq_db_manka`：原来的业务图谱，只读，不再改动。
+  - `manka-imported`、`manka-source`、`qqqq`：可以删除，由用户操作。
+
+## 2. 开发环境
+
+- Node 用 `fnm` 管理，装有 20.17、25.8.2、**26.15.0（默认，开发用这个）**。在脚本里可以用 `fnm exec --using=26 node …`。
+- pnpm 用 `corepack` 管理，用最新版（12-11 是 12.29.0），版本固定在 `package.json` 的 `packageManager` 里。
+  - 从 Node 25 起，Node 不再附带 corepack。12-11 用户已给 Node 26 装好 corepack（0.37.0，`npm install -g corepack` + `corepack enable`）。
+- 依赖用最新版本；如果遇到 Node 26 装不上的，先告诉用户，由用户决定。12-11 确定的版本：
+  - TypeScript **6.0.3**：最新的 TypeScript 7 不被 typescript-eslint 支持，用户选了 6
+  - Vitest **5.1.2**：要求 Node `^22.12 || ^24 || >=26`，所以不支持 Node 25
+  - `@logseq/libs` **0.3.6**：npm 上标 `latest` 的是很旧的 0.0.17，要用标 `next` 的版本
+  - ESLint 10 + typescript-eslint（`strictTypeChecked` + `stylisticTypeChecked`），Prettier 以插件形式接入 ESLint（`eslint-plugin-prettier/recommended`）。配置文件是 `eslint.config.ts`，ESLint 加载 TypeScript 配置需要 `jiti`。
+  - Vite 8，`@types/node` 26。打包脚本 `scripts/pack.ts` 由 Node 26 直接运行（用户同意保留这个脚本）。
+- **import 的写法规则**由用户指定，抄自用户另一个项目的 `eslint.config.js`（12-11 原样复制在这里，防止原文件以后改动）。需要 `eslint-plugin-import-x` 和 `eslint-plugin-perfectionist`：
+  ```js
+  {
+    plugins: { 'import-x': importX, perfectionist },
+    rules: {
+      // 把内联的 `import { type A, b }` 拆成独立的 `import type { A }`，
+      // 保证 type 导入永远不和值导入混在同一条语句里。
+      '@typescript-eslint/consistent-type-imports': [
+        'error',
+        { prefer: 'type-imports', fixStyle: 'separate-type-imports', disallowTypeAnnotations: true },
+      ],
+      // 禁止 `import { a, type B }` 这种行内 type，统一提升成 `import type { B }`。
+      'import-x/consistent-type-specifier-style': ['error', 'prefer-top-level'],
+
+      'perfectionist/sort-imports': [
+        'error',
+        {
+          type: 'alphabetical',
+          order: 'asc',
+          ignoreCase: true,
+          // 组与组之间空一行，组内不空行。Prettier 会保留这些空行。
+          newlinesBetween: 1,
+          newlinesInside: 0,
+          // 允许把 side-effect 导入移动到第一组；关掉它们就会原地不动。
+          sortSideEffects: true,
+          // 全局路径别名：@/ ~/ #  以及 tsconfig.json paths 里声明的别名。
+          internalPattern: ['^@/.+', '^~/.+', '^#.+'],
+          tsconfig: { rootDir: '.' },
+          groups: [
+            // ── 1. 所有 type 导入（永远排在最前，且不与值导入混合）──
+            ['type-builtin', 'type-external'], // 第三方包（含 node: 内置模块）
+            ['type-tsconfig-path', 'type-internal'], // @ / ~ / # 等全局别名
+            'type-parent', // ../
+            ['type-sibling', 'type-index'], // ./
+            'type-import', // 兜底：任何没落进上面四组的 type 导入
+
+            // ── 2. 值导入 ──
+            ['side-effect', 'side-effect-style'], // 只有 import、不导入任何变量
+            ['value-builtin', 'value-external'], // 第三方包（含 node: 内置模块）
+            ['value-tsconfig-path', 'value-internal'], // @ / ~ / # 等全局别名
+            'value-parent', // ../
+            ['value-sibling', 'value-index'], // ./
+
+            'ts-equals-import',
+            'unknown',
+          ],
+        },
+      ],
+    },
+  },
+  ```
+- Prettier 配置由用户给出（`.prettierrc`，YAML）：
+  ```yaml
+  tabWidth: 2
+  endOfLine: lf
+  useTabs: false
+  printWidth: 120
+  singleQuote: true
+  overrides:
+    - files: '*.less'
+      options:
+        singleQuote: false
+  ```
+
+## 3. 用户的工作习惯和偏好
+
+- **Git**
+  - 改动先建分支再提交；功能分支用 `feat/` 前缀。
+  - 合并时**生成合并提交（`--no-ff`），不用快进**（仓库已设置 `git config merge.ff false`）。合并由用户手工做。
+  - 合并、删分支都要等用户确认后再做。
+  - 提交信息用英文，结尾加 `Co-Authored-By` 行。
+- **做之前先讨论**：较大的需求，先给方案，用户确认后再动手。方案用大纲形式，条理清楚，不要啰嗦。
+- **开发中有疑问就停下来**，等用户确认后再继续。界面要先给用户看草图再写。
+- **不确定的地方先实测**：在测试图谱里做出实际效果，再做决定。
+- **代码质量**：TypeScript；逻辑尽量写成幂等的纯函数，用测试覆盖；调用 Logseq API 的部分放在一层薄薄的接口后面。
+- **数据要整洁**：内部名字不要随机后缀。
+- **README**：目前只写简体中文，以后再加英文和日文。
+- **国际化**：用 TypeScript 字典（`en.ts` 是基准，`zh-CN.ts`、`ja.ts` 按类型对齐），每次显示文字前读取 Logseq 的语言设置；`zh-Hant` 回退到简体中文，其他语言回退到英语。所有界面文字（对话框、提示）都要三种语言。
+- 本文件 `MEMORY.md` 提交到仓库里，供后续开发参考。
+- 用户用 Emacs（lsp-mode + flycheck）写代码，Emacs Server 在运行，可以用 `/Applications/Emacs.app/Contents/MacOS/bin/emacsclient -s server -e '…'` 查看缓冲区和 `*Messages*`。
+
+## 4. 数据模型规则
+
+- 6 个标记：`done`、`date`、`confirm`、`update`、`revert`、`drop`。每个标记有：
+  - 一个标签，例如 `done`
+  - 一个同名的 `xx-time` 属性，例如 `done-time`：
+    - 类型是**日期时间（datetime）**，单值，存储为毫秒时间戳，**按本机当地时间解释**（不写死 +0900）
+    - 默认隐藏（`Hide by default`，即 `:logseq.property/hide?`）
+    - 是这个标签**唯一**的标签属性（Tag property）
+- 有标签就应该有对应的时间。
+- **标签和属性都在插件命名空间里**：
+  - 插件 ID：**`b0509291-1519-4e1c-92cf-b0a8a4e79b4c`**，写死在 `package.json` 的 `logseq.id`，不做成配置。插件名称（title）仍是「Marker Time」，以后可以随便改。
+  - 内部名字：`plugin.class.<插件ID>/done`、`plugin.property.<插件ID>/done-time`，没有随机后缀。
+  - 选择理由：插件能自己修改（改类型、增删标签属性、开关隐藏）；datetime 值**不会**链接到日记页（用户明确不要这个功能）；不带后缀。
+  - 这些标签和属性**必须由插件创建**：用户在界面里建的总带随机后缀，而且在用户命名空间里。
+- 开关属性：`plugin.property.<插件ID>/enabled`，复选框类型，默认隐藏，**写在每个标记标签本身上**（是标签自己的属性，不是标签属性）。具体效果待在 `plugin-dev` 上实测后和用户讨论。
+- 其他用户标签和属性在用户命名空间（`user.class/…`、`user.property/…`），内部名字不带后缀。
+- **不兼容旧图谱**：旧方案（用户命名空间的标记标签和属性）的数据不再使用。
+- **不做的功能**：只输入 `#done` 而没有时间时，自动记录当前时间。（Logseq 的默认值只支持文本、数字、复选框，datetime 不能设默认值。）
+
+## 5. 新插件设计（12-11 最终结论）
+
+### 5.1 功能开关和设置对话框
+
+- Logseq 自带的插件设置页放不了按钮和动态内容，所以**自己做对话框**。入口：工具栏图标，加上命令面板里的「Marker Time：设置」。
+- 对话框列出 6 个标记，**每个一个开关**，都做成复选框的样子。
+- 总开关不保存，由 6 个开关推算：全开、全关，或者部分打开（显示成半选的复选框）。点总开关就是「全部打开 / 全部关闭」；其中某项失败时，其他项照常处理。
+- **没有初始化按钮**，插件设置里也不存任何东西。状态都在图谱里，所以按图谱分开。
+- 打开对话框时，每一行显示标签上 `enabled` 的值（标签不存在就是关闭），这时不做检查。
+- **打开开关时**，检查并初始化这个标记：
+  - 插件自己的标签和属性已经存在并且正确：直接把 `enabled` 设为真。
+  - 缺的就创建（标签、`xx-time` 属性、`enabled` 属性）。
+  - 存在但配置不对：先尝试**自动修正**，修正成功后用 **toast** 告诉用户改了什么（瞟一眼就行，不打扰）；修正失败就报错并停止，由用户自己改。
+  - 已有同名的**普通页面**（不是标签）：报错，要求用户先把这个页面改名，否则不建标签。
+  - **冲突**：标题相同（不区分大小写）、但不在本插件命名空间里的标签或属性（用户命名空间的、其他插件的，例如旧插件的 `plugin.property.marker-time/done-time`），报错，由用户自己删掉后再打开。界面上根本分不出它们。
+  - 出错时开关保持关闭，在这一行用**红字**显示原因。**错误不保存**：关掉对话框再打开，只显示关闭状态，不再显示错误。
+- **关闭开关时**：只把 `enabled` 设为假，不删除任何东西。
+- 「配置正确」的标准（也是自动修正的范围）：
+  - 标签标题是 `done`，属性标题是 `done-time`
+  - `done-time` 是 datetime、单值、默认隐藏
+  - `done` 标签的标签属性**只有** `done-time`
+  - `enabled` 是复选框类型、默认隐藏
+
+### 5.2 标记转换
+
+- 例子：`@done(2026-12-11 11:49)` → 块加上 `#done` 标签，`done-time` 写入时间戳，删掉标记文字。
+- **触发时机**：只在块**离开编辑状态（输入框失去焦点）**时做一次，其余时候不监听变更。做法（用户已同意）：
+  - 在 Logseq 主窗口监听输入框的 `focusout`。输入框的 `id` 是 `edit-block-<块的uuid>`，从中得到是哪一块。
+  - 先确认块真的离开了编辑：切换到别的应用时输入框也会失焦，但块仍在编辑，这种情况跳过。
+  - 等 Logseq 把内容存进数据库（库里的内容和输入框最后的文字一致）后再读出来转换。
+  - 不含标记的块直接跳过，不做任何写入。
+  - 背景：实测 Logseq 在编辑中、停止输入约 1 秒后就会保存，离开编辑时再保存一次；插件 API 没有「保存前」的钩子，所以拦截保存这条路不可行。
+- **转换前实时检查**这个标记：
+  - 开关关着：静默保留原文。
+  - 标签或属性找不到：只提示，让用户到设置中打开开关，转换时不创建。
+  - 配置不对：先尝试自动修正，修正成功就继续转换；修不好就不转换，把这个标签的 `enabled` 设为关闭，用 toast 告诉用户原因，由用户到设置中重新打开。
+- **只认插件命名空间**里的标签和属性，不按标题查找；每次转换前重新读取，不用缓存。
+- **重复的标记**：块上已经有 `#done`（包括同一块里前面的 `@done(…)` 刚转换出来的），再出现的 `@done(…)` 就算重复。重复的不转换、保留原文，用 toast 提示用户；其他能转换的照常转换并删掉标记文字。例如一块里有两个 `@done(…)`，靠前的转换，后面的保留。
+- **时间格式**：`2026-12-11 11:49`、`2026-12-11`（按 00:00）、`2026-12-11T11:49:05`，按本机当地时间解释。格式不对或日期不存在（例如 2 月 30 日）：不转换，提示。
+- 行内代码和代码块里的标记不转换。
+- **先加标签和属性，最后才删标记文字**：失败时不丢数据。
+- 转换成功也弹 toast 提示。
+
+## 6. 开发进度
+
+- 分支 **`feat/marker-conversion`**（从 `main` 切出），按顺序提交 3 次：
+  1. **骨架和工具链**：清掉旧功能，只留构建配置、国际化框架、测试；Node 26、pnpm（corepack）、TypeScript 6、Vitest 5、ESLint、Prettier；插件 ID 改为 UUID。——**12-11 已完成并提交**。用户已在 Logseq 里卸载旧插件 `marker-time`、加载新插件，在 `plugin-dev` 上确认能启动。
+  2. **设置对话框**（第 5.1 节）：先给用户看界面草图再写；写之前先在 `plugin-dev` 上实测 `enabled` 属性在标签上的效果。
+  3. **标记转换**（第 5.2 节）。
+- 所有功能完成后由用户手工合并到 `main`。
+- 旧分支 `fix-conversion-and-datetime` 已废弃并删除（最后提交 `32223e8`）。它的两条修复思路已写进第 5.2 节：每次转换前重新读取、先加标签属性最后删文字；datetime 写本地时间的毫秒时间戳。
+
+## 7. 暂缓的功能（以后开发时再讨论）
+
+- **`@Name` 转换为链接**：这次不做。
+- **`#drop` 删除线**：旧代码 `drop.ts` 用 `getTagsByName('drop')` 按名字找标签，能不能找到插件命名空间的标签还没实测过（补全列表里就不显示插件标签）。需要实测，或者改成按内部名字查找。放大（zoom in）进入时不显示删除线（用户确认只改渲染层）。
+- **只读锁**：manka-2 中已经去掉了 `Readonly` 属性。旧代码 `readonly.ts` 只认 `user.property/readonly`，需要重新设计（例如改用插件命名空间的属性）。
+- **悬停预览修复**：Logseq 2.0.4 里 bug 仍然存在，以后需要重新加回来。
+- **`@提及`输入时的自动补全**：
+  - Logseq 2.0.4 本身没有 `@` 补全；插件 API 也不能自定义触发字符，需要自己监听编辑框、画补全列表、截获 ↑↓/Enter/Tab/Esc。
+  - 待用户决定：候选范围（所有页面 / 以前 @ 过的人 / 带某标签的页面）；选中后插入 `@Name` 还是 `[@Name]([[Name]])`（我的倾向：名字简单时插入 `@Name`，带空格或标点时插入完整链接写法）；排序方式（前缀匹配优先，再按最近引用时间，最多 8 条）。
+- README 的英文和日文版本。
+
+## 8. Logseq 2.0.4 实测结论
+
+### 插件 API
+
+| 操作 | 结果 |
+|---|---|
+| `upsertProperty` 改**插件自己的**属性（类型、`hide`） | ✅ 可以 |
+| `upsertProperty` 改**用户**属性 | ❌ 按名字调用时，不会改用户属性，而是**另建一个同名的插件属性**；用户属性的类型插件改不了 |
+| `addTagProperty` / `removeTagProperty` | ❌ **对所有标签都报 `Not a valid tag`**，是 Logseq 的 bug：取到的标签数据里 `tags` 是数字 ID，判断代码却在找内部名字 |
+| 给标签增删标签属性的替代办法 | ✅ `upsertBlockProperty(标签uuid, ':logseq.property.class/properties', [属性id…])` 只会**追加**；`removeBlockProperty(标签uuid, ':logseq.property.class/properties')` 会全部删除，再追加。对用户标签和插件标签都有效 |
+| `createTag(name, {tagProperties})` | ✅ 建标签时一起挂上标签属性 |
+| `createTag`、`upsertProperty` 新建 | 建在插件命名空间 `plugin.class.<插件ID>/…`、`plugin.property.<插件ID>/…`，**不带后缀** |
+| 写值时用完整内部名字，例如 `upsertBlockProperty(uuid, ':user.property/x', v)` | ✅ 写到已有属性上；只写短名字时，Logseq 会自动对应到插件自己的命名空间 |
+| 在块里写入 `#xxx` 文字 | 按名字匹配已有标签（包括插件标签）；没有匹配的标签时，新建**用户标签**（带后缀） |
+
+- 插件命名空间 = `plugin.class.` / `plugin.property.` + 插件 ID。插件 ID 来自 `package.json` 的 `logseq.id`，Logseq 只去掉空格和开头的 `:`、`_`。
+- **插件 ID 必须和数据里的命名空间一致**：用别的 ID（例如旧的 `marker-time`）运行插件，会建出 `plugin.property.marker-time/done-time` 这样的重复属性。
+
+### 命名空间的区别
+
+| | 插件命名空间 | 用户命名空间 |
+|---|---|---|
+| datetime 值链接到当天日记页 | 不链接 | 链接（仅当那天的日记页已存在），块会出现在日记页的「Linked references」里 |
+| 输入 `#名字` 时的补全列表 | **不显示**插件标签，只有「New tag xxx」；但按回车或 Esc 后仍然对应到已有的插件标签，不会建重复的 | 正常显示 |
+| 界面里新建 | — | 固定加随机后缀（`-` + 1 个非数字字符 + 7 位 nanoid）。只有测试用的环境变量 `LOGSEQ_STABLE_IDENTS` 能关掉，不建议使用 |
+
+### 属性和标签
+
+- 「Hide by default」设在**属性**上，用到这个属性的所有块同时隐藏或显示。
+- 默认值（`default-value`）只支持 `default`（文本）、`number`、`checkbox`。
+- 内部名字只允许 ASCII：生成时只保留字母、数字、`-`、`_`；数字开头会加前缀 `NUM-`；中文会被去掉；中文内部名字过不了导入校验。
+- 查询语句 `(property :user.property/xxx "值")` 里写的是内部名字。
+- 块上的标签有两种显示：写在正文里（`#xxx` 是文字的一部分），或者显示在行尾（在行末从补全列表回车选中时，Logseq 会把它移出正文）。两种都是块的标签，查询结果相同。
+- 属性类型：`default`（文本，每个值是一个独立的文本块实体）、`datetime`（数字）、`date`（指向日记页，没有时间）、`checkbox` 等。属性实体上的类型字段是 `:logseq.property/type`。
+
+### 编辑和保存
+
+- 编辑中的块对应一个 `<textarea id="edit-block-<块的uuid>">`。
+- 停止输入约 0.3～1 秒后，内容就写进数据库，这时块仍在编辑状态；离开编辑时会再保存一次。（12-11 在 `plugin-dev` 上实测）
+- `check_editing` 返回正在编辑的块的 uuid，没在编辑时返回 `false`。
+
+### 整图导出和导入（`export_edn` / `import_edn`）
+
+- `logseq.api.export_edn({'export-type': 'graph'})` 导出的是 **datoms 格式**：原始的 `[实体ID 属性 值]`，所有 uuid、时间戳都在。不会导出 `block/tx-id`、用户邮箱等少数字段和图谱 ID。
+- 返回值是 ClojureScript 的 map，要从压缩后的字段（当时是 `na` 数组）里取出 `export-body` 这个 transit 字符串。
+- 用 `import_edn` 导入 datoms 格式时，会**先对目标图谱的每个实体执行 `retractEntity`，再写入全部数据**：
+  - ✅ 导入**全新的空图谱**：结果和数据完全一致。
+  - ❌ 导入**已有数据的图谱**（包括重复导入）：会丢数据。**只能往空图谱导入一次。**
+- 导入时 Logseq 会删掉校验不通过的「disallowed key」字段，可能连带删掉其他字段（旧版字段 `:block/pre-block?` 让 `:block/order` 也一起被删了）。
+- 非 datoms 格式（`:properties`、`:classes`、`:pages-and-blocks`）可以新建用户和插件命名空间的标签、属性，例如：
+  ```js
+  JSON.stringify(['^ ',
+    '~:properties', ['^ ', '~:plugin.property.<ID>/done-time', ['^ ',
+      '~:logseq.property/type', '~:datetime', '~:block/title', 'done-time',
+      '~:db/cardinality', '~:db.cardinality/one', '~:logseq.property/hide?', true]],
+    '~:classes', ['^ ', '~:plugin.class.<ID>/done', ['^ ',
+      '~:block/title', 'done', '~:build/class-properties', ['~:plugin.property.<ID>/done-time']]]
+  ])
+  ```
+  不能修改已有属性的类型（报 `imported properties conflict with the current graph`），也不能修改已有标签的标签属性（被跳过）。
+
+### 其他
+
+- 删除页面会先进回收站（页面上会带 `:logseq.property/deleted-at`）。
+- Logseq 的语言代码：`en`、`zh-CN`、`zh-Hant`、`ja` 等。
+- 页面引用悬停预览约 0.3 秒后自动关闭的 bug，在 2.0.4 中仍然存在。
+- 打开一个页面时，Logseq 会自动给它的「Linked references」建一个视图配置实体，属于正常现象。
+- DOM 结构：块是 `.ls-block[blockid]`；正文在 `.block-content-inner`（标题行）和 `.block-body` 里。
+
+## 9. manka-2 重建记录（2026-12-11，已完成）
+
+- **数据源**：manka 备份 `~/logseq/graphs/manka/backup/manka-20261210T182431Z`，先在界面用「Import → SQLite」导成临时图谱 `manka-source`，再导出、转换，导入全新的空图谱 manka-2。
+- **转换内容**：
+  - 6 个标记标签和属性改为插件命名空间（UUID）。它们原来已经是一对一、datetime、默认隐藏。
+  - 其余 55 个用户标签和属性去掉后缀（例如 `user.class/Work-impK5yni` → `user.class/Work`）。
+  - 「疑问」标签内部名字改为 `user.class/yiwen`，标题不变（中文不能当内部名字）。
+  - 去掉 3230 条只因 `xx-time` 的值产生的日记页引用。
+  - 两个查询块里的 `:user.property/state-XzD4nGVD` 改成 `:user.property/state`。
+  - 去掉 `Readonly` 属性及其值、引用、视图；去掉回收站里的 `mt-migration-scratch`；去掉 1 个块上的旧版字段 `:block/pre-block?`。
+- **核对结果**：导入后重新导出逐条比较，71675 条记录全部一致，只多了 3 条 Logseq 自动补上的收藏夹引用。uuid、创建时间、修改时间都保留原值。
+- **数量**：done 2584、date 672、confirm 88、update 4、revert 1、drop 1。
+- **manka-2 里还没有 `enabled` 属性**：以后在 manka-2 上打开开关时，插件会建它，其他应该「全部正常」。
+- **待用户在界面中检查**：2026-12-10 日记页上「002-1876 …深色样式」的位置、`done` 标签页、日记页底部「Linked references」里不应再有当天完成的任务、两个查询块、收藏夹、「疑问」标签页。
+
+## 10. 调试方法
+
+- 用户用 `open -a Logseq --args --remote-debugging-port=9222` 启动 Logseq（要先完全退出），就可以通过 Chrome DevTools Protocol 控制它。HTTP API 在 `127.0.0.1:12315`。
+- Node 22 及以上自带 WebSocket；Node 20 要加 `--experimental-websocket`。沙箱会挡住本机端口，访问时要关闭沙箱。
+- 连接方式：`fetch('http://localhost:9222/json')`，找 `type` 为 `page`、`url` 以 `lsp://logseq.com/index.html` 开头的目标，用它的 `webSocketDebuggerUrl` 连接，再用 `Runtime.evaluate`（`awaitPromise: true`、`returnByValue: true`）执行代码。
+- 主窗口里有 `logseq.api.*`（snake_case，例如 `get_current_graph`、`get_block`、`edit_block`、`check_editing`、`exit_editing_mode`、`datascript_query`）。从主窗口调用时的身份是 `_test_plugin`。`get_current_graph` 要放在 `async` 函数里 `await`。**改动数据前先检查当前图谱名是 `logseq_db_plugin-dev`。**
+- **以插件的身份调用 API**：先 `Runtime.enable`，收集 `Runtime.executionContextCreated` 事件里的各个执行环境，找到 `logseq.baseInfo.id === '<插件ID>'` 的那个，用它的 `contextId` 执行。
+- **模拟键盘输入**：先 `Page.bringToFront`，`edit_block(uuid)` 进入编辑，再逐字发 `Input.insertText`；按键用 `Input.dispatchKeyEvent`。注意 `create_page` 会自带一个空块。
+- **重载插件**：`await LSPluginCore.ensurePlugin('<插件ID>').reload()`；插件列表：`LSPluginCore.registeredPlugins`。
+- **读插件日志**：先 `Runtime.enable`，会回放已有的 console 日志，按日志前缀过滤。
+- **截图**：`Page.captureScreenshot`；**模拟鼠标**：`Input.dispatchMouseEvent`。
+- **切换图谱**：插件 API 做不到，要用户在界面里切换。
+- **查 Logseq 源码**：`/Applications/Logseq.app/Contents/Resources/app.asar` 里带着 cljs 源码（source map），前端在 `js/main.js.map`，数据库 worker 在 `db-worker-node.js.map`。用 Python 解析 asar 头部取出文件，再用 `bytes.find` 搜函数名，例如 `(defn create-db-ident-from-name`。不要用前面带长上下文的正则，会非常慢。
+- **备份文件**：`~/logseq/graphs/<图谱>/backup/<图谱>-<UTC时间>Z/db.sqlite`，目录名是 UTC 时间。要读数据请用「Import → SQLite」导成临时图谱。
+- **transit 解析**：在临时目录 `npm install transit-js`，用 `transit.reader('json')` / `transit.writer('json')`。
+- 调试脚本放在会话的临时目录里（可能被清理），需要时重写：`lib.mjs` 负责连接和执行（`connect()` 返回 `send`、`ev`）。

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vite';
 
 export default defineConfig(({ mode }) => ({
   // Logseq loads dist/index.html from disk: asset paths must be relative
@@ -9,6 +9,6 @@ export default defineConfig(({ mode }) => ({
     emptyOutDir: true,
     // Readable output while developing, so stack traces in the Logseq console make sense
     minify: mode !== 'development',
-    sourcemap: mode === 'development' ? 'inline' : false
-  }
-}))
+    sourcemap: mode === 'development' ? 'inline' : false,
+  },
+}));

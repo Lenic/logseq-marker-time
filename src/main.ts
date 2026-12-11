@@ -1,33 +1,32 @@
-// Entry point. Each feature starts on its own: a failure in one must not stop the others.
-import '@logseq/libs'
-import { type Messages, messages } from './i18n'
-import { errorText } from './lib/host'
-import * as convert from './features/convert'
-import * as drop from './features/drop'
-import * as previewFix from './features/preview-fix'
-import * as readonly from './features/readonly'
+// Entry point of the plugin.
+import type { Messages } from './i18n';
 
-async function start (name: string, feature: keyof Messages['features'], init: () => void | Promise<void>): Promise<void> {
+import '@logseq/libs';
+
+import { messagesFor, pickLocale } from './i18n';
+import { errorText } from './lib/error';
+
+const LOG = '[marker-time]';
+
+// Messages in the current Logseq language; English when the setting can't be read
+async function currentMessages(): Promise<Messages> {
   try {
-    await init()
+    const configs = await logseq.App.getUserConfigs();
+    return messagesFor(pickLocale(configs.preferredLanguage));
   } catch (e) {
-    console.error(`[${name}]`, 'init failed', e)
-    const m = await messages()
-    await logseq.UI.showMsg(m.startFailed(m.features[feature], errorText(e)), 'error', { timeout: 8000 })
+    console.warn(LOG, 'reading the language failed', e);
+    return messagesFor('en');
   }
 }
 
-async function main (): Promise<void> {
-  await start('readonly', 'readonly', readonly.init)
-  // Hover-preview workaround: log only, no message (it was silent before too)
-  try {
-    previewFix.init()
-  } catch (e) {
-    console.error('[preview-fix]', 'init failed', e)
-  }
-  await start('drop', 'drop', drop.init)
-  await start('marker-time', 'convert', convert.init)
-  await logseq.UI.showMsg((await messages()).started, 'success', { timeout: 2000 })
+async function main(): Promise<void> {
+  const m = await currentMessages();
+  console.info(LOG, 'ready');
+  await logseq.UI.showMsg(m.started, 'success', { timeout: 2000 });
 }
 
-logseq.ready(main).catch(e => console.error('[marker-time]', e))
+logseq.ready(main).catch(async (e: unknown) => {
+  console.error(LOG, 'failed to start', e);
+  const m = await currentMessages();
+  await logseq.UI.showMsg(m.startFailed(errorText(e)), 'error', { timeout: 8000 });
+});
