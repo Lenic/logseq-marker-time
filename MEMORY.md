@@ -4,17 +4,30 @@
 > 以后凡是改变了这里内容的讨论或改动，都要同步更新本文件。
 > 涉及代码的部分，以仓库里的实际代码为准。
 
+## 0. 下次会话从这里开始（2026-12-11 收工时写，计划 12-14 周一继续）
+
+**现在停在哪里**：只读锁（第 5.5 节）的设计讨论到一半。用户已回答了第一轮问题，**第二轮的 4 个问题还在等用户回答**（见 5.5「待用户回答」）。还没写只读锁的代码。
+
+**恢复步骤**
+1. 读完本文件，尤其是第 0、3、5.5、6 节。
+2. 确认仓库状态：分支 `feat/marker-conversion`，工作区干净，最后一个提交是本文件的更新（之前是 `5c133b0 Retry silently while Logseq's database is starting`）。用 `fnm exec --using=26 pnpm check` 确认全部通过（12-11 是 124 个测试）。
+3. 向用户复述现状，把 5.5 里的 4 个问题再列一次，等用户回答。**不要自己替用户定。**
+4. 用户回答后：先在 `plugin-dev` 上做 5.5「动手前要实测」的两项，再写代码。
+5. 需要连 Logseq 时，请用户用 `open -a Logseq --args --remote-debugging-port=9222` 启动（要先完全退出），调试脚本按第 10 节重建。
+
+**之后还要做的**（顺序由用户定）
+- 只读锁（正在做）
+- `@提及`输入时的自动补全（第 7 节，有 3 点待用户决定；评估过比只读锁更复杂）
+- README 的英文和日文版本
+- 用户安排「所有功能做完后统一处理」的：manka-2 重建后的界面检查（第 9 节）、版本号改成 `0.2.0`、合并分支到 `main`（`--no-ff`，用户手工）、在 manka-2 上启用新插件
+
 ## 1. 项目概况
 
 - 一个 Logseq **DB 版**插件（Logseq 2.0.4），目录 `~/logseq-marker-time`，TypeScript，pnpm。
-- **现在正在按新的数据模型重做插件**（见第 5、6 节）。新插件先只做标记转换，其他功能以后逐个重新加。
-- `main` 上是旧插件（插件 ID `marker-time`，已由用户停用），有这些功能，新插件里暂时都没有：
-  - `@done(…)` 等时间标记转换为标签 + `xx-time` 属性（按用户命名空间、按标题查找，已过时）
-  - `@Name` 转换为链接
-  - `#drop` 删除线
-  - 只读锁
-  - 悬停预览修复（`preview-fix`）
-  - 提示信息国际化（en / zh-CN / ja）
+- **正在分支 `feat/marker-conversion` 上按新的数据模型重做插件**（见第 5、6 节），还没合并。
+- 新插件已有：设置对话框（标记开关）、标记转换、`@Name` 转链接、`#drop` 删除线、悬停预览修复、提示信息国际化（en / zh-CN / ja）。
+- 新插件还没有：只读锁（设计中）、`@提及`输入时的自动补全（旧版也没有）。
+- `main` 上是旧插件（插件 ID `marker-time`，已由用户在 Logseq 里卸载），旧代码可以用 `git show main:src/features/<文件>` 查看。
 - 图谱：
   - **`logseq_db_manka-2`**：业务图谱，12-11 按新规则重建（见第 9 节）。新插件完成前不要在上面启用插件。
   - **`logseq_db_plugin-dev`**：开发用的测试图谱，可以随意改动。
@@ -111,6 +124,7 @@
 - **README**：目前只写简体中文，以后再加英文和日文。
 - **国际化**：用 TypeScript 字典（`en.ts` 是基准，`zh-CN.ts`、`ja.ts` 按类型对齐），每次显示文字前读取 Logseq 的语言设置；`zh-Hant` 回退到简体中文，其他语言回退到英语。所有界面文字（对话框、提示）都要三种语言。
 - 本文件 `MEMORY.md` 提交到仓库里，供后续开发参考。
+- **用户希望下次会话只靠加载本文件就能恢复上下文、接着做下去**（12-11）。所以收工前要把进度、待回答的问题和恢复步骤写进第 0 节，并提交。
 - 用户用 Emacs（lsp-mode + flycheck）写代码，Emacs Server 在运行，可以用 `/Applications/Emacs.app/Contents/MacOS/bin/emacsclient -s server -e '…'` 查看缓冲区和 `*Messages*`。
 
 ## 4. 数据模型规则
@@ -194,6 +208,28 @@
 - 识别规则照旧版：名字由字母、数字、`_`、`-` 组成（包括中文、日文）；不转换邮箱、网址里的 `@`、行内代码和代码块、已有的链接和页面引用、`@done(…)` 这类标记（名字后面紧跟 `(` 的都不算）。
 - 和以后的 `@提及`补全的衔接（补全插入 `@Name` 还是完整链接）等做补全时再定。
 
+### 5.5 只读锁（12-11 讨论中，规则基于旧版 `main:src/features/readonly.ts`）
+
+**用户已确认**
+- 属性：`plugin.property.<ID>/readonly`，标题 `readonly`，复选框类型，单值，**默认隐藏**。由插件创建；同名冲突、自动修正的规则和标记一样。
+- **设置对话框里加「只读锁」开关**：打开时检查、创建、修正属性；关闭时锁不生效、不显示 🔒，`readonly` 的值都保留。
+- 继承规则照旧：沿「块 → 父块 → 页面」找离得最近的设置；打勾 = 锁定，明确不勾 = 解锁（覆盖上层），都没设置 = 可编辑。
+- **页面不再特殊对待**：页面被锁时，页面标题也不能编辑（旧版标题仍可编辑）。
+- **不要快捷键**（去掉旧版的 ⌥ Enter），只用鼠标：点只读块不进入编辑、可以拖选复制；点 🔒 进入编辑。
+- 这只是防误操作，不是权限保护。
+
+**我的默认做法（未特别确认）**
+- 开关状态存在 `readonly` 属性实体自己身上（`marker-enabled`）；这一行在 6 个标记下面单独一组，「全部标记」不管它。
+- 用其他方式进入编辑时，插件退出编辑并提示「点 🔒 编辑」。
+
+**待用户回答（12-11 第二轮，用户还没答；括号里是我的推荐）**
+1. **怎么加锁、解锁？** 属性默认隐藏后，在属性面板里加了就看不见，改起来绕。建议在**块的右键菜单**加「锁定 / 解锁」（推荐做）：锁定 = 给这个块打勾；解锁 = 块自己设了锁就删掉这个设置（恢复继承），锁来自上层就给这个块设成「不勾」。用户说「只需要鼠标点击」，我理解是去掉快捷键，右键菜单仍可做，要确认。命令面板入口不做。
+2. **「明确解锁」的块要不要有标记？** 属性隐藏后，设了「不勾」来解锁的块看不出来。a. 只在它覆盖上层的锁时，右上角显示淡淡的 🔓（推荐）；b. 不显示。
+3. **🔒 显示在哪些块上？** 点 🔒 是唯一的编辑入口，所以每个被锁的块都显示（包括继承来的），平时很淡、鼠标移上去变清楚，和旧版一样；页面被锁时标题上也显示 🔒，点它可以编辑标题。（推荐照此）
+4. **点 🔒 后什么时候重新锁上？** 和旧版一样，只放行这一次编辑，离开编辑后自动恢复锁定。（推荐照此）
+
+**动手前要实测**：复选框取消勾选后存的是 `false` 还是删掉属性；旧版的点击拦截和兜底在 2.0.4 上是否有效。
+
 ## 6. 开发进度
 
 - 分支 **`feat/marker-conversion`**（从 `main` 切出），按顺序提交 3 次：
@@ -207,6 +243,9 @@
      - 代码：`src/model/drop.ts`（样式、按内部名字查询、算出要加或去掉标记的块）、`src/features/drop-strike.ts`（MutationObserver 给新显示的块加 `data-mt-drop`；卸载时清理，并在主窗口留一个清理函数，防止重载时漏掉）。数据库变化后防抖 300 毫秒重新查询；查询出错 3 秒后重试，只提示一次。
   5. **悬停预览修复**（用户 12-11 追加）：**12-11 已完成并提交**。照搬旧版做法：预览出现后 60、200 毫秒时，如果鼠标还在链接上，给链接补发一次 `mousemove`，让 Logseq 取消隐藏计时。在 `mt-hover` 上实测：下方链接 3 次都一直开到 4.5 秒；上方链接照常；鼠标移开后正常关闭。代码在 `src/features/preview-fix.ts`，启动失败只记日志，不影响其他功能。
   6. **`@Name` 转链接**（第 5.4 节，用户 12-11 选的，比只读锁简单）：**12-11 已完成并提交**。在 `plugin-dev` 的 `mt-mention` 页面上实测：打字后按 Esc；`@小明`、`@Dave`、`@done(…)` 混在一起时只写回一次；链接到已有页面时 uuid 一致；邮箱、网址不动；再次编辑后离开不会重复转换。代码：`src/model/mention.ts`（纯函数），接在 `convert.ts` 里，`on-exit.ts` 的触发条件加上了 `@名字`。
+  7. **冷启动时静默重试**（12-11 用户重启电脑后发现的误报）：**已完成并提交**（`5c133b0`），用户重启 Logseq 验证过：启动时只记一条警告，3 秒后重试成功，不再弹错误提示。
+  8. **只读锁**（第 5.5 节）：12-11 设计讨论中，见第 0 节。
+- 分支上的提交（从旧到新）：`03d840a` 骨架和工具链 → `3795be2` 设置对话框 → `0b2cb01` 开关属性改名 `marker-enabled` → `6954d98` 标记转换 → `41249e5` `#drop` 删除线 → `63d1a7b` 悬停预览修复 → `793504c` `@Name` 转链接 → `5c133b0` 冷启动静默重试，最后是 12-11 收工时对本文件的更新。
 - 所有功能完成后由用户手工合并到 `main`。**用户 12-11 说先不要合并。**
 - **12-11 用户的安排**：
   - 界面检查已由用户做完：嵌入时的删除线、命令面板入口、窗口失去焦点的情况。
@@ -215,9 +254,9 @@
 
 ## 7. 暂缓的功能（以后开发时再讨论）
 
-- **只读锁**：manka-2 中已经去掉了 `Readonly` 属性。旧代码 `readonly.ts` 只认 `user.property/readonly`，需要重新设计（例如改用插件命名空间的属性）。
 - **`@提及`输入时的自动补全**：
   - Logseq 2.0.4 本身没有 `@` 补全；插件 API 也不能自定义触发字符，需要自己监听编辑框、画补全列表、截获 ↑↓/Enter/Tab/Esc。
+  - 12-11 评估：比只读锁复杂，要从零写，难点在实现——自己画跟着光标的补全列表；↑↓/Enter/Tab/Esc 是 Logseq 自己也在用的键，截错会破坏编辑；要处理中文、日文输入法（拼音、假名还没上屏时不能触发，也不能抢输入法的回车）；往编辑框插入文字后要让 Logseq 知道内容变了，否则自动保存会覆盖。和 `@Name` 转链接的衔接：如果补全插入 `@Name`，离开编辑时正好由转链接处理。
   - 待用户决定：候选范围（所有页面 / 以前 @ 过的人 / 带某标签的页面）；选中后插入 `@Name` 还是 `[@Name]([[Name]])`（我的倾向：名字简单时插入 `@Name`，带空格或标点时插入完整链接写法）；排序方式（前缀匹配优先，再按最近引用时间，最多 8 条）。
 - README 的英文和日文版本。
 
@@ -248,6 +287,9 @@
 | 界面里新建 | — | 固定加随机后缀（`-` + 1 个非数字字符 + 7 位 nanoid）。只有测试用的环境变量 `LOGSEQ_STABLE_IDENTS` 能关掉，不建议使用 |
 
 ### 属性和标签
+
+- **界面的属性列表会显示插件属性**（12-11 查源码确认）：`frontend/worker/handler/property.cljs` 的 `get-all-properties` 只排除回收站里的、不公开的内置属性和少数不适合的，插件属性按「用户属性 → 插件属性」排序后照样列出。所以用户能在属性面板里给块加插件的属性。（`#` 补全里不显示插件标签，是另一回事。）
+- 数据库 worker 的源码在 app.asar 的 `js/db-worker.js.map` 里（`db-worker-node.js.map` 在根目录），格式和 `main.js.map` 一样。
 
 - 「Hide by default」设在**属性**上，用到这个属性的所有块同时隐藏或显示。
 - 默认值（`default-value`）只支持 `default`（文本）、`number`、`checkbox`。
@@ -353,7 +395,75 @@
 - **读插件日志**：先 `Runtime.enable`，会回放已有的 console 日志，按日志前缀过滤。
 - **截图**：`Page.captureScreenshot`；**模拟鼠标**：`Input.dispatchMouseEvent`。
 - **切换图谱**：插件 API 做不到，要用户在界面里切换。
-- **查 Logseq 源码**：`/Applications/Logseq.app/Contents/Resources/app.asar` 里带着 cljs 源码（source map），前端在 `js/main.js.map`，数据库 worker 在 `db-worker-node.js.map`。用 Python 解析 asar 头部取出文件，再用 `bytes.find` 搜函数名，例如 `(defn create-db-ident-from-name`。不要用前面带长上下文的正则，会非常慢。
+- **查 Logseq 源码**：`/Applications/Logseq.app/Contents/Resources/app.asar` 里带着 cljs 源码（source map）：前端在 `js/main.js.map`，浏览器里的数据库 worker 在 `js/db-worker.js.map`，桌面版的 worker 进程在根目录的 `db-worker-node.js.map`。它们是带 `sections` 的 source map，下面的脚本把源码整理成「文件名 → 内容」的 JSON，再用 `str.find` 搜函数名（例如 `(defn create-db-ident-from-name`）。不要用前面带长上下文的正则，会非常慢。
+  ```python
+  # python3 asar.py js/main.js.map asar/sources.json
+  import json, struct, sys
+  src, (inner, out) = '/Applications/Logseq.app/Contents/Resources/app.asar', sys.argv[1:3]
+  with open(src, 'rb') as f:
+      f.seek(12); n = struct.unpack('<I', f.read(4))[0]
+      header = json.loads(f.read(n)); base = (16 + n + 3) & ~3
+      node = header
+      for part in inner.split('/'): node = node['files'][part]
+      f.seek(base + int(node['offset'])); m = json.loads(f.read(node['size']))
+  files = {}
+  for sec in (m.get('sections') or [{'map': m}]):
+      mp = sec['map']
+      for s, c in zip(mp.get('sources', []), mp.get('sourcesContent') or []):
+          if c and s not in files: files[s] = c
+  json.dump(files, open(out, 'w'))
+  ```
 - **备份文件**：`~/logseq/graphs/<图谱>/backup/<图谱>-<UTC时间>Z/db.sqlite`，目录名是 UTC 时间。要读数据请用「Import → SQLite」导成临时图谱。
 - **transit 解析**：在临时目录 `npm install transit-js`，用 `transit.reader('json')` / `transit.writer('json')`。
-- 调试脚本放在会话的临时目录里（可能被清理），需要时重写：`lib.mjs` 负责连接和执行（`connect()` 返回 `send`、`ev`）。
+- 调试脚本放在会话的临时目录里，**重启电脑后会被清掉**（12-11 已发生过一次），需要时按下面重建 `lib.mjs`，用 `fnm exec --using=26 node <脚本>` 运行（要关闭沙箱）：
+  ```js
+  // lib.mjs: connect() → { ws, send, ev（主窗口执行）, pv（以插件身份执行）, guard（确认是 plugin-dev）, shot（截图） }
+  export const PLUGIN_ID = 'b0509291-1519-4e1c-92cf-b0a8a4e79b4c'
+  export const sleep = ms => new Promise(r => setTimeout(r, ms))
+  export async function connect () {
+    const t = (await (await fetch('http://localhost:9222/json')).json()).find(x => x.type === 'page' && x.url.startsWith('lsp://logseq.com/index.html'))
+    const ws = new WebSocket(t.webSocketDebuggerUrl)
+    await new Promise(r => (ws.onopen = r))
+    let id = 0
+    const pending = new Map(), contexts = []
+    ws.addEventListener('message', e => {
+      const m = JSON.parse(e.data)
+      if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id) }
+      if (m.method === 'Runtime.executionContextCreated') contexts.push(m.params.context)
+    })
+    const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })) })
+    const run = async (expr, contextId) => {
+      const m = await send('Runtime.evaluate', { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true, ...(contextId ? { contextId } : {}) })
+      if (m.result?.exceptionDetails) throw new Error(JSON.stringify(m.result.exceptionDetails.exception?.description ?? m.result.exceptionDetails).slice(0, 800))
+      return m.result?.result?.value
+    }
+    const ev = expr => run(expr)
+    let pluginCtx
+    const pv = async expr => {
+      if (!pluginCtx) {
+        await send('Runtime.enable'); await sleep(800)
+        for (const c of contexts) {
+          try { if (await run(`return typeof logseq !== 'undefined' && logseq.baseInfo && logseq.baseInfo.id`, c.id) === PLUGIN_ID) { pluginCtx = c.id; break } } catch {}
+        }
+        if (!pluginCtx) throw new Error('plugin context not found')
+      }
+      return run(expr, pluginCtx)
+    }
+    const guard = async () => {
+      const g = await ev(`return (await logseq.api.get_current_graph()).name`)
+      if (g !== 'logseq_db_plugin-dev') throw new Error('wrong graph: ' + g)
+    }
+    const shot = async file => {
+      const fs = await import('node:fs')
+      const m = await send('Page.captureScreenshot', { format: 'png' })
+      fs.writeFileSync(file, Buffer.from(m.result.data, 'base64'))
+    }
+    return { ws, send, ev, pv, guard, shot }
+  }
+  ```
+- 常用片段：
+  - 模拟窗口有焦点（否则离开编辑收不到 `focusout`）：`await send('Emulation.setFocusEmulationEnabled', { enabled: true })`
+  - 进入、离开编辑：`ev("await logseq.api.edit_block('<uuid>'); return 1")`，再 `ev("await logseq.api.exit_editing_mode(); return 1")`，之后等 2.5 秒再查结果
+  - 打开设置对话框：`ev("document.querySelector('[data-on-click=\"openSettings\"]').click(); return 1")`；对话框里的元素用 `pv` 查（它在插件的 iframe 里），例如 `.mt-row`、`.mt-master`、`.mt-close`
+  - 读插件日志：`send('Runtime.enable')` 后收 `Runtime.consoleAPICalled`，按 `[marker-time]` 过滤；会先回放之前的日志
+- `plugin-dev` 里的测试页面：`mt-conv`（标记转换）、`mt-drop`（删除线）、`mt-hover`（悬停预览，下方的 `[[date]]` 能复现 bug）、`mt-mention`（`@Name`）、`mt-exp`（冲突样本）。
