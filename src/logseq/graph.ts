@@ -30,6 +30,8 @@ export interface Graph {
   setBlockText(uuid: string, text: string): Promise<void>;
   // The block being edited, or null
   editingBlock(): Promise<string | null>;
+  // Uuids of the blocks a datascript query `[:find ?u …]` returns
+  queryUuids(query: string): Promise<string[]>;
   open(uuid: string): void;
 }
 
@@ -106,6 +108,15 @@ export const logseqGraph: Graph = {
   async editingBlock() {
     const editing = await logseq.Editor.checkEditing();
     return typeof editing === 'string' ? editing : null;
+  },
+
+  async queryUuids(q) {
+    const rows = (await logseq.DB.datascriptQuery(q)) as unknown;
+    if (!Array.isArray(rows)) return [];
+    return (rows as unknown[]).flatMap((row) => {
+      const cell = Array.isArray(row) ? (row as unknown[])[0] : row;
+      return typeof cell === 'string' ? [cell] : [];
+    });
   },
 
   open(uuid) {

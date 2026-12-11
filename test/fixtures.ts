@@ -122,6 +122,9 @@ export function fakeGraph(entities: Entity[] = [], options: FakeOptions = {}): F
     editingBlock() {
       return Promise.resolve(graph.editing);
     },
+    queryUuids() {
+      return Promise.resolve([]);
+    },
     open() {
       /* navigation is not part of these tests */
     },

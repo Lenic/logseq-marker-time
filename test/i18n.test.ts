@@ -38,6 +38,7 @@ describe('messages', () => {
       m.badTime(['@done(x)']),
       m.switchedOff('done', 'why'),
       m.convertFailed('boom'),
+      m.dropFailed('boom'),
       m.typeNames.datetime,
       m.typeNames.checkbox,
     ];

@@ -48,4 +48,5 @@ export const zhCN: Messages = {
   badTime: (items) => `未转换，时间无效：${items.join('，')}`,
   switchedOff: (marker, reason) => `#${marker} 的转换已关闭。${reason}`,
   convertFailed: (error) => `转换失败：${error}`,
+  dropFailed: (error) => `#drop 删除线出错：${error}`,
 };

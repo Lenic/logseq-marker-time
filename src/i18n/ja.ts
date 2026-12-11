@@ -54,4 +54,5 @@ export const ja: Messages = {
   badTime: (items) => `変換しませんでした（日時が正しくありません）：${items.join('、')}`,
   switchedOff: (marker, reason) => `#${marker} の変換をオフにしました。${reason}`,
   convertFailed: (error) => `変換に失敗しました：${error}`,
+  dropFailed: (error) => `#drop の取り消し線でエラーが発生しました：${error}`,
 };

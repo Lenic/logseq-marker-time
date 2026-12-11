@@ -1,6 +1,7 @@
 // Entry point of the plugin.
 import '@logseq/libs';
 
+import { startDropStrike } from './features/drop-strike';
 import { handleExit } from './features/on-exit';
 import { errorText } from './lib/error';
 import { watchEditorExit } from './logseq/editor-exit';
@@ -51,6 +52,36 @@ function startConversion(): void {
   });
 }
 
+// Strikes through blocks tagged #drop. Re-reads them when the graph changes: a tag may have been
+// added or removed anywhere.
+function startDrop(): void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let warned = false;
+  const strike = startDropStrike(logseqGraph, (e) => {
+    console.error(LOG, 'reading the #drop blocks failed', e);
+    schedule(3000); // e.g. Logseq's database is not ready right after startup
+    if (warned) return;
+    warned = true;
+    void currentMessages().then((m) => logseq.UI.showMsg(m.dropFailed(errorText(e)), 'error', { timeout: 8000 }));
+  });
+  function schedule(delay: number): void {
+    clearTimeout(timer);
+    timer = setTimeout(() => void strike.refresh(), delay);
+  }
+  logseq.DB.onChanged(() => {
+    schedule(300);
+  });
+  logseq.App.onCurrentGraphChanged(() => {
+    schedule(0);
+  });
+  logseq.beforeunload(() => {
+    clearTimeout(timer);
+    strike.stop();
+    return Promise.resolve();
+  });
+  schedule(0);
+}
+
 async function main(): Promise<void> {
   const m = await currentMessages();
   const dialog = createSettingsDialog(logseqGraph);
@@ -72,6 +103,7 @@ async function main(): Promise<void> {
   });
 
   startConversion();
+  startDrop();
   console.info(LOG, 'ready');
   await logseq.UI.showMsg(m.started, 'success', { timeout: 2000 });
 }

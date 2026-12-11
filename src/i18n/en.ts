@@ -57,6 +57,7 @@ export const en = {
   badTime: (items: string[]) => `Not converted, not a valid time: ${items.join(', ')}`,
   switchedOff: (marker: string, reason: string) => `Conversion of #${marker} has been switched off. ${reason}`,
   convertFailed: (error: string) => `Conversion failed: ${error}`,
+  dropFailed: (error: string) => `The #drop strikethrough failed: ${error}`,
 };
 
 export type Messages = typeof en;
