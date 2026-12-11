@@ -1,4 +1,5 @@
 // Steps and blockers from a plan, written as sentences in the current language.
+import type { ConversionReport, Failure } from '../features/convert';
 import type { Messages } from '../i18n';
 import type { Role } from '../model/markers';
 import type { Blocker, Step } from '../model/plan';
@@ -34,6 +35,41 @@ export function describeStep(m: Messages, step: Step): string[] {
 
 export function describeSteps(m: Messages, steps: readonly Step[]): string[] {
   return steps.flatMap((s) => describeStep(m, s));
+}
+
+// Why switching on failed, one sentence per problem
+export function describeFailure(m: Messages, f: Failure): string[] {
+  switch (f.reason) {
+    case 'blocked':
+      return f.blockers.map((b) => describeBlocker(m, b));
+    case 'unfixable':
+      return [m.unfixable(describeSteps(m, f.steps))];
+    case 'missing':
+      return [m.missing(f.steps.map((s) => (s.kind === 'createTag' ? `#${s.name}` : 'name' in s ? s.name : '')))];
+    case 'failed':
+      return [m.failed(f.error)];
+  }
+}
+
+export interface Toast {
+  text: string;
+  status: 'success' | 'warning';
+}
+
+// The toasts for one converted block: what was done first, then what was not
+export function describeConversion(m: Messages, r: ConversionReport): Toast[] {
+  const toasts: Toast[] = [];
+  for (const { marker, steps } of r.fixed)
+    toasts.push({ text: m.fixed(marker, describeSteps(m, steps)), status: 'success' });
+  if (r.converted.length) {
+    toasts.push({ text: m.converted(r.converted.map((c) => `#${c.marker} ${c.time}`)), status: 'success' });
+  }
+  if (r.duplicates.length) toasts.push({ text: m.duplicate(r.duplicates.map((o) => o.raw)), status: 'warning' });
+  if (r.badTimes.length) toasts.push({ text: m.badTime(r.badTimes.map((o) => o.raw)), status: 'warning' });
+  for (const { marker, failure } of r.switchedOff) {
+    toasts.push({ text: m.switchedOff(marker, describeFailure(m, failure).join(' ')), status: 'warning' });
+  }
+  return toasts;
 }
 
 export function describeBlocker(m: Messages, b: Blocker): string {

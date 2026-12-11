@@ -32,6 +32,12 @@ describe('messages', () => {
       m.failed('boom'),
       m.created('done'),
       m.fixed('done', ['a', 'b']),
+      m.missing(['done-time']),
+      m.converted(['#done 2026-12-11']),
+      m.duplicate(['@done(1)']),
+      m.badTime(['@done(x)']),
+      m.switchedOff('done', 'why'),
+      m.convertFailed('boom'),
       m.typeNames.datetime,
       m.typeNames.checkbox,
     ];

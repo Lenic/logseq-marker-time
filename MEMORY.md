@@ -163,14 +163,15 @@
   - 先确认块真的离开了编辑：切换到别的应用时输入框也会失焦，但块仍在编辑，这种情况跳过。
   - 等 Logseq 把内容存进数据库（库里的内容和输入框最后的文字一致）后再读出来转换。
   - 不含标记的块直接跳过，不做任何写入。
+  - **写回文字用编辑框里的文字**（12-11 用户确认）：失焦时记下编辑框里的文字（Logseq 正要保存的内容），等它存进数据库后，先加标签、写时间，再把「编辑框文字去掉已转换的标记」用 `updateBlock` 写回。这和 Logseq 自己保存时的引用解析方式完全一样（原因见第 8 节「编辑和保存」），不会产生垃圾标签。不能把数据库里的 `title` 原样写回。
   - 背景：实测 Logseq 在编辑中、停止输入约 1 秒后就会保存，离开编辑时再保存一次；插件 API 没有「保存前」的钩子，所以拦截保存这条路不可行。
 - **转换前实时检查**这个标记：
   - 开关关着：静默保留原文。
-  - 标签或属性找不到：只提示，让用户到设置中打开开关，转换时不创建。
+  - 标签或属性找不到（开关却是打开的）：转换时不创建，按下一条「修不好」处理：关掉开关，用 toast 说明，用户到设置中重新打开时会自动补建。
   - 配置不对：先尝试自动修正，修正成功就继续转换；修不好就不转换，把这个标签的 `marker-enabled` 设为关闭，用 toast 告诉用户原因，由用户到设置中重新打开。
 - **只认插件命名空间**里的标签和属性，不按标题查找；每次转换前重新读取，不用缓存。
 - **重复的标记**：块上已经有 `#done`（包括同一块里前面的 `@done(…)` 刚转换出来的），再出现的 `@done(…)` 就算重复。重复的不转换、保留原文，用 toast 提示用户；其他能转换的照常转换并删掉标记文字。例如一块里有两个 `@done(…)`，靠前的转换，后面的保留。
-- **时间格式**：`2026-12-11 11:49`、`2026-12-11`（按 00:00）、`2026-12-11T11:49:05`，按本机当地时间解释。格式不对或日期不存在（例如 2 月 30 日）：不转换，提示。
+- **时间格式**：`2026-12-11 11:49`、`2026-12-11`（按 00:00）、`2026-12-11T11:49:05`，按本机当地时间解释。格式不对或日期不存在（例如 2 月 30 日）：不转换，提示。时间无效的那个不算「用掉」这个标记，后面有正确的同名标记时仍会转换。
 - 行内代码和代码块里的标记不转换。
 - **先加标签和属性，最后才删标记文字**：失败时不丢数据。
 - 转换成功也弹 toast 提示。
@@ -182,7 +183,8 @@
   2. **设置对话框**（第 5.1 节）：**12-11 已完成并提交**。用户确认了草图、工具栏图标 `ti-clock-check`，以及冲突提示后面加「查看」链接（点了关掉对话框，跳到那个同名的东西）。在 `plugin-dev` 上实测通过：冲突提示、创建、自动修正的 toast、总开关、Esc、深色主题。对话框垂直居中，免得被右上角的 toast 盖住。
      - 代码结构：`src/model/`（纯逻辑：`plan.ts` 根据快照算出阻止原因或步骤）、`src/logseq/graph.ts`（API 薄接口）、`src/features/switch.ts`（反复「读快照 → 计划 → 执行」，最多 3 轮，还有步骤就算修不好）、`src/ui/`（对话框）。测试用 `test/fixtures.ts` 里的假图谱。
      - 开关属性改名为 `marker-enabled`，单独提交了一次（用户选的方案 b）。
-  3. **标记转换**（第 5.2 节）。
+  3. **标记转换**（第 5.2 节）：**12-11 已完成并提交**。在 `plugin-dev` 上实测通过：真实打字后按 Esc、从一个块直接切到另一个块、两个同名标记、关着的标记、时间无效、页面引用的 uuid 前后不变、行内代码、出现同名标签时自动关掉开关并提示。
+     - 代码：`src/model/marker-text.ts`（找标记、解析时间、算转换后的文字）、`src/features/convert.ts`（转换一个块；用 `switchOn(…, { create: false })` 检查和修正，缺东西时报 `missing`）、`src/features/on-exit.ts`（等块离开编辑最多 1.5 秒、等保存最多 3 秒）、`src/logseq/editor-exit.ts`（在主窗口监听 `focusout`，插件卸载时移除）。
 - 所有功能完成后由用户手工合并到 `main`。
 - 旧分支 `fix-conversion-and-datetime` 已废弃并删除（最后提交 `32223e8`）。它的两条修复思路已写进第 5.2 节：每次转换前重新读取、先加标签属性最后删文字；datetime 写本地时间的毫秒时间戳。
 
@@ -246,6 +248,7 @@
   - 标题被改：`renamePage(uuid, '原来的名字')` 对标签和属性都有效。按名字查不到改了名的实体，所以插件自己的实体要按内部名字查。
 - 从插件里用 `logseq.DB.datascriptQuery` 取 pull 结果，key 会被改写：`id`、`uuid`、`ident`、`title`、`name`、`tags`、`cardinality`（值是 `:db.cardinality/one`），其余保留完整名字，例如 `:logseq.property/type`、`:logseq.property/hide?`、`:logseq.property.class/properties`、`:plugin.property.<ID>/marker-enabled`。没设置的属性不会出现在结果里。
 - 在块里输入 `#confirm` 再按 Esc，会建出用户标签 `user.class/confirm-<后缀>`，块的标题变成 `typed #[[<标签uuid>]]`。
+- `create_page('Drop')` 在已有同名标签 `drop` 时**不会新建页面**，而是返回那个标签。从主窗口调用 `logseq.api.create_tag('Drop')` 会建出 `plugin.class._test_plugin/Drop`，可以用来制造「其他插件的同名标签」冲突，事后用 `delete_page(uuid)` 删掉。
 - `plugin-dev` 里保留了冲突样本：普通页面 `date`、普通页面 `Revert`、用户标签 `confirm`（在页面 `mt-exp` 的块里），以及插件标签 `done`、`update`、`drop`（都已打开，`marker-enabled = true`）。
 - 还留着一个改名前的旧属性 `plugin.property.<ID>/enabled`，已经没有值了。`removeProperty('enabled')`、`removeProperty(内部名字)`、`delete_page(uuid)` 都删不掉它（12-11 实测），只能在界面里手动删。
 
@@ -254,6 +257,17 @@
 - 编辑中的块对应一个 `<textarea id="edit-block-<块的uuid>">`。
 - 停止输入约 0.3～1 秒后，内容就写进数据库，这时块仍在编辑状态；离开编辑时会再保存一次。（12-11 在 `plugin-dev` 上实测）
 - `check_editing` 返回正在编辑的块的 uuid，没在编辑时返回 `false`。
+- **块文字的三种形式**（12-11 实测）：
+  - 数据库里存的 `title`：引用写成 id，例如 `typed #[[<标签uuid>]]`、`[[<页面uuid>]]`。
+  - `fullTitle`：引用全部换成名字，例如 `typed #confirm`。
+  - 编辑框（textarea）里的文字：也是名字形式，例如 `typed #confirm`。Logseq 进入编辑时把 id 换成名字；同名实体不止一个时，按源码会保留 `[[uuid]]` 不换。
+- **`updateBlock` 写回文字的坑**（12-11 实测并查了源码）：
+  - 写 `[[uuid]]`：按 uuid 找到原来的实体 ✅。
+  - 写 `#[[uuid]]`（数据库里存的原始写法）：❌ **新建一个名字就是 uuid 的垃圾用户标签**（`user.class/NUM-<uuid>-<后缀>`）。所以不能把 `title` 原样写回。
+  - 写名字（`#confirm`、`[[confirm]]`）：按名字重新解析。有同名实体时可能绑到别的那个上；原来写在文字里的标签，文字里没了就会从块上去掉。
+  - 源码：`update_block` → `editor-handler/save-block!` → `save-block-inner!` → `wrap-parse-block`（`frontend/handler/db_based/editor.cljs`）。它只拿块的 uuid 和新文字去解析，「已知引用」只来自编辑器状态 `:editor/block-refs`（用户在补全列表里选过的），不用块原来的引用；最后 `title-ref->id-ref` 把名字换成 id。**Logseq 自己的编辑器保存时走的就是这条路**：用户离开编辑时，编辑框里的文字就是这样解析的。
+  - 用 `addBlockTag` 加的标签（不在文字里）在之后 `updateBlock` 时不会丢。
+- Logseq 源码可以从 app.asar 里取出 `js/main.js.map`：它是带 `sections` 的 source map，每个 section 的 `map` 里有 `sources` 和 `sourcesContent`。
 
 ### 整图导出和导入（`export_edn` / `import_edn`）
 

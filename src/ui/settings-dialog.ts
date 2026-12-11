@@ -14,7 +14,7 @@ import { currentMessages } from '../logseq/locale';
 import { MARKERS } from '../model/markers';
 import { masterState, masterTarget } from '../model/switches';
 
-import { describeBlocker, describeSteps } from './describe';
+import { describeBlocker, describeFailure, describeSteps } from './describe';
 
 const LOG = '[marker-time]';
 
@@ -69,9 +69,9 @@ function problemsOf(m: Messages, r: SwitchOnResult): Problem[] {
         ...(b.kind === 'conflict' && !b.entity.deleted ? { uuid: b.entity.uuid } : {}),
       }));
     case 'unfixable':
-      return [{ text: m.unfixable(describeSteps(m, r.steps)) }];
+    case 'missing':
     case 'failed':
-      return [{ text: m.failed(r.error) }];
+      return describeFailure(m, r).map((text) => ({ text }));
   }
 }
 

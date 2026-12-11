@@ -27,8 +27,16 @@ export function entity(fields: Partial<Entity> & Pick<Entity, 'title' | 'kind'>)
 export const pluginProperty = (name: string): string => `:plugin.property.${PLUGIN_ID}/${name}`;
 export const pluginTag = (name: string): string => `:plugin.class.${PLUGIN_ID}/${name}`;
 
+export interface FakeBlock {
+  text: string; // as the editor shows it
+  tagIds: number[];
+  properties: Record<string, unknown>;
+}
+
 export interface FakeGraph extends Graph {
   entities: Entity[];
+  blocks: Map<string, FakeBlock>;
+  editing: string | null;
   calls: string[];
   byIdent(ident: string): Entity | undefined;
 }
@@ -49,6 +57,8 @@ export function fakeGraph(entities: Entity[] = [], options: FakeOptions = {}): F
   };
   const graph: FakeGraph = {
     entities,
+    blocks: new Map(),
+    editing: null,
     calls,
     byIdent,
     findByName: (name) => Promise.resolve(graph.entities.filter((e) => e.title.toLowerCase() === name)),
@@ -88,13 +98,46 @@ export function fakeGraph(entities: Entity[] = [], options: FakeOptions = {}): F
       write(`setBlockProperty ${uuid} ${ident} ${String(value)}`);
       const e = graph.entities.find((x) => x.uuid === uuid);
       if (e && ident === pluginProperty(ENABLED_PROPERTY)) e.enabled = value === true;
+      const block = graph.blocks.get(uuid);
+      if (block) block.properties[ident] = value;
       return Promise.resolve();
+    },
+    readBlock(uuid) {
+      const block = graph.blocks.get(uuid);
+      return Promise.resolve(block ? { tagIds: [...block.tagIds], text: block.text } : null);
+    },
+    addBlockTag(uuid, tagUuid) {
+      write(`addBlockTag ${uuid} ${tagUuid}`);
+      const block = graph.blocks.get(uuid);
+      const tag = graph.entities.find((x) => x.uuid === tagUuid);
+      if (block && tag && !block.tagIds.includes(tag.id)) block.tagIds.push(tag.id);
+      return Promise.resolve();
+    },
+    setBlockText(uuid, text) {
+      write(`setBlockText ${uuid}`);
+      const block = graph.blocks.get(uuid);
+      if (block) block.text = text;
+      return Promise.resolve();
+    },
+    editingBlock() {
+      return Promise.resolve(graph.editing);
     },
     open() {
       /* navigation is not part of these tests */
     },
   };
   return graph;
+}
+
+export function addBlock(graph: FakeGraph, uuid: string, text: string, tagIds: number[] = []): FakeBlock {
+  const block = { text, tagIds, properties: {} };
+  graph.blocks.set(uuid, block);
+  return block;
+}
+
+// A graph where these markers are switched on and set up correctly
+export function readyGraph(...markers: string[]): FakeGraph {
+  return fakeGraph([...markers.flatMap((m) => healthyMarker(m, true)), enabledProperty()]);
 }
 
 // A marker set up correctly: tag, time property (and the shared switch property)

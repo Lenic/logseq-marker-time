@@ -48,6 +48,15 @@ export const en = {
   } as Record<string, string>,
   created: (marker: string) => `#${marker}: created its tag and properties`,
   fixed: (marker: string, changes: string[]) => `#${marker}: fixed automatically: ${changes.join('; ')}`,
+  missing: (names: string[]) =>
+    `Missing: ${names.join(', ')}. Switching the marker on again in the settings creates it.`,
+
+  // Converting markers. Items: "#done 2026-12-11 11:49" or the marker as written
+  converted: (items: string[]) => `Converted: ${items.join(', ')}`,
+  duplicate: (items: string[]) => `Not converted, the block already has the tag: ${items.join(', ')}`,
+  badTime: (items: string[]) => `Not converted, not a valid time: ${items.join(', ')}`,
+  switchedOff: (marker: string, reason: string) => `Conversion of #${marker} has been switched off. ${reason}`,
+  convertFailed: (error: string) => `Conversion failed: ${error}`,
 };
 
 export type Messages = typeof en;

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { messagesFor } from '../src/i18n';
 import { SCHEMAS } from '../src/model/plan';
-import { describeBlocker, describeSteps } from '../src/ui/describe';
+import { describeBlocker, describeConversion, describeSteps } from '../src/ui/describe';
 
 const ref = (title: string, kind: 'page' | 'tag' | 'property' | 'other', deleted = false) => ({
   uuid: 'u',
@@ -27,8 +27,9 @@ const BLOCKERS: Blocker[] = [
   { kind: 'ownWrongKind', role: 'time', name: 'done-time' },
 ];
 
+const CREATE_TIME: Step = { kind: 'createProperty', role: 'time', name: 'done-time', schema: SCHEMAS.time };
 const STEPS: Step[] = [
-  { kind: 'createProperty', role: 'time', name: 'done-time', schema: SCHEMAS.time },
+  CREATE_TIME,
   { kind: 'createTag', role: 'tag', name: 'done' },
   { kind: 'rename', role: 'tag', uuid: 'u', from: 'Finished', to: 'done' },
   {
@@ -64,5 +65,28 @@ describe('describe', () => {
     const texts = [...BLOCKERS.map((b) => describeBlocker(m, b)), ...describeSteps(m, STEPS)];
     expect(texts).toHaveLength(BLOCKERS.length + 7);
     for (const t of texts) expect(t).not.toMatch(/undefined|null|\[object/);
+  });
+});
+
+describe('describeConversion', () => {
+  it('lists what was done, then what was not', () => {
+    const m = messagesFor('zh-CN');
+    expect(
+      describeConversion(m, {
+        converted: [{ marker: 'done', time: '2026-12-11 11:49', ms: 0 }],
+        duplicates: [{ marker: 'done', time: '2026-12-12', raw: '@done(2026-12-12)', start: 0, end: 0 }],
+        badTimes: [{ marker: 'date', time: 'x', raw: '@date(x)', start: 0, end: 0 }],
+        fixed: [],
+        switchedOff: [{ marker: 'drop', failure: { ok: false, reason: 'missing', steps: [CREATE_TIME] } }],
+      }),
+    ).toEqual([
+      { text: '已转换：#done 2026-12-11 11:49', status: 'success' },
+      { text: '未转换，块上已经有这个标签：@done(2026-12-12)', status: 'warning' },
+      { text: '未转换，时间无效：@date(x)', status: 'warning' },
+      {
+        text: '#drop 的转换已关闭。找不到 done-time。在设置中重新打开这个标记，会自动补建。',
+        status: 'warning',
+      },
+    ]);
   });
 });

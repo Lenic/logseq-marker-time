@@ -5,6 +5,12 @@ import type { PropertySchema } from '../model/plan';
 
 import { ENTITY_PULL, toEntities } from '../model/entity';
 
+export interface BlockInfo {
+  tagIds: number[];
+  // The text with references shown by name, as the editor shows it (fullTitle)
+  text: string;
+}
+
 export interface Graph {
   // Every entity whose name (the lower-cased title) is `name`
   findByName(name: string): Promise<Entity[]>;
@@ -17,6 +23,13 @@ export interface Graph {
   rename(uuid: string, title: string): Promise<void>;
   setTagProperties(tagUuid: string, propertyIds: number[]): Promise<void>;
   setBlockProperty(uuid: string, ident: string, value: unknown): Promise<void>;
+  readBlock(uuid: string): Promise<BlockInfo | null>;
+  addBlockTag(uuid: string, tagUuid: string): Promise<void>;
+  // Saves text the way the editor does: references are written by name (never as #[[uuid]],
+  // which Logseq 2.0.4 turns into a new tag named after the uuid)
+  setBlockText(uuid: string, text: string): Promise<void>;
+  // The block being edited, or null
+  editingBlock(): Promise<string | null>;
   open(uuid: string): void;
 }
 
@@ -68,6 +81,31 @@ export const logseqGraph: Graph = {
 
   async setBlockProperty(uuid, ident, value) {
     await logseq.Editor.upsertBlockProperty(uuid, ident, value);
+  },
+
+  async readBlock(uuid) {
+    const block = (await logseq.Editor.getBlock(uuid)) as unknown;
+    if (typeof block !== 'object' || block === null) return null;
+    const { tags, fullTitle, title } = block as { tags?: unknown; fullTitle?: unknown; title?: unknown };
+    const tagIds = (Array.isArray(tags) ? (tags as unknown[]) : []).flatMap((t) => {
+      const id = typeof t === 'number' ? t : (t as { id?: unknown } | null)?.id;
+      return typeof id === 'number' ? [id] : [];
+    });
+    const text = typeof fullTitle === 'string' ? fullTitle : typeof title === 'string' ? title : '';
+    return { tagIds, text };
+  },
+
+  async addBlockTag(uuid, tagUuid) {
+    await logseq.Editor.addBlockTag(uuid, tagUuid);
+  },
+
+  async setBlockText(uuid, text) {
+    await logseq.Editor.updateBlock(uuid, text);
+  },
+
+  async editingBlock() {
+    const editing = await logseq.Editor.checkEditing();
+    return typeof editing === 'string' ? editing : null;
   },
 
   open(uuid) {

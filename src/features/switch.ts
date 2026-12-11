@@ -19,6 +19,8 @@ export type SwitchOnResult =
   | { ok: true; created: Step[]; fixed: Step[] }
   | { ok: false; reason: 'blocked'; blockers: Blocker[] }
   | { ok: false; reason: 'unfixable'; steps: Step[] }
+  // Only with { create: false }: the steps that would create what is missing
+  | { ok: false; reason: 'missing'; steps: Step[] }
   | { ok: false; reason: 'failed'; error: string };
 
 export async function readSnapshot(graph: Graph, marker: Marker): Promise<Snapshot> {
@@ -45,7 +47,17 @@ async function apply(graph: Graph, step: Step): Promise<void> {
   }
 }
 
-export async function switchOn(graph: Graph, marker: Marker): Promise<SwitchOnResult> {
+export interface SwitchOnOptions {
+  // false: report missing tags and properties instead of creating them (when converting)
+  create?: boolean;
+}
+
+function isCreate(step: Step): boolean {
+  return step.kind === 'createProperty' || step.kind === 'createTag';
+}
+
+export async function switchOn(graph: Graph, marker: Marker, options: SwitchOnOptions = {}): Promise<SwitchOnResult> {
+  const create = options.create ?? true;
   const created: Step[] = [];
   const fixed: Step[] = [];
   const createdRoles = new Set<Role>();
@@ -56,13 +68,14 @@ export async function switchOn(graph: Graph, marker: Marker): Promise<SwitchOnRe
       if (blockers.length) return { ok: false, reason: 'blocked', blockers };
       const tag = snapshot.own.tag;
       if (!steps.length && tag) {
-        await graph.setBlockProperty(tag.uuid, roleIdent(marker, 'enabled'), true);
+        if (!tag.enabled) await graph.setBlockProperty(tag.uuid, roleIdent(marker, 'enabled'), true);
         return { ok: true, created, fixed };
       }
+      if (!create && steps.some(isCreate)) return { ok: false, reason: 'missing', steps: steps.filter(isCreate) };
       if (round >= MAX_ROUNDS) return { ok: false, reason: 'unfixable', steps };
       for (const step of steps) {
         await apply(graph, step);
-        if (step.kind === 'createProperty' || step.kind === 'createTag') {
+        if (isCreate(step)) {
           created.push(step);
           createdRoles.add(step.role);
         } else if (!createdRoles.has(step.role)) {

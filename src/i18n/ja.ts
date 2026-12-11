@@ -47,4 +47,11 @@ export const ja: Messages = {
   },
   created: (marker) => `#${marker}：タグとプロパティを作成しました`,
   fixed: (marker, changes) => `#${marker}：自動修正しました——${changes.join('、')}`,
+  missing: (names) => `${names.join('、')} が見つかりません。設定でこのマーカーをもう一度オンにすると作成されます。`,
+
+  converted: (items) => `変換しました：${items.join('、')}`,
+  duplicate: (items) => `変換しませんでした（ブロックにすでにタグがあります）：${items.join('、')}`,
+  badTime: (items) => `変換しませんでした（日時が正しくありません）：${items.join('、')}`,
+  switchedOff: (marker, reason) => `#${marker} の変換をオフにしました。${reason}`,
+  convertFailed: (error) => `変換に失敗しました：${error}`,
 };
