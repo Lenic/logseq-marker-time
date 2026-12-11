@@ -8,6 +8,7 @@ import { errorText } from './lib/error';
 import { watchEditorExit } from './logseq/editor-exit';
 import { logseqGraph } from './logseq/graph';
 import { currentMessages } from './logseq/locale';
+import { NO_FAILURE, recordFailure } from './model/failures';
 import { describeConversion } from './ui/describe';
 import { createSettingsDialog } from './ui/settings-dialog';
 
@@ -57,17 +58,27 @@ function startConversion(): void {
 // added or removed anywhere.
 function startDrop(): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let warned = false;
-  const strike = startDropStrike(logseqGraph, (e) => {
-    console.error(LOG, 'reading the #drop blocks failed', e);
-    schedule(3000); // e.g. Logseq's database is not ready right after startup
-    if (warned) return;
-    warned = true;
-    void currentMessages().then((m) => logseq.UI.showMsg(m.dropFailed(errorText(e)), 'error', { timeout: 8000 }));
-  });
+  let failures = NO_FAILURE;
+  const strike = startDropStrike(logseqGraph);
+  async function refresh(): Promise<void> {
+    const result = await strike.refresh();
+    if (result.ok) {
+      failures = NO_FAILURE;
+      return;
+    }
+    // Right after a cold start Logseq's database is not ready yet: retried silently for a while
+    const { state, warn } = recordFailure(failures, result.error, Date.now());
+    failures = state;
+    console.warn(LOG, 'reading the #drop blocks failed, retrying', result.error);
+    schedule(3000);
+    if (warn) {
+      const m = await currentMessages();
+      await logseq.UI.showMsg(m.dropFailed(errorText(result.error)), 'error', { timeout: 8000 });
+    }
+  }
   function schedule(delay: number): void {
     clearTimeout(timer);
-    timer = setTimeout(() => void strike.refresh(), delay);
+    timer = setTimeout(() => void refresh(), delay);
   }
   logseq.DB.onChanged(() => {
     schedule(300);

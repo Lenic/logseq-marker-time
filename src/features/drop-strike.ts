@@ -12,13 +12,15 @@ const TEARDOWN_KEY = '__markerTimeDropTeardown';
 
 type HostWindow = Window & typeof globalThis & { [TEARDOWN_KEY]?: () => void };
 
+export type RefreshResult = { ok: true } | { ok: false; error: unknown };
+
 export interface DropStrike {
   // Reads the tagged blocks again, e.g. after the graph changed
-  refresh(): Promise<void>;
+  refresh(): Promise<RefreshResult>;
   stop(): void;
 }
 
-export function startDropStrike(graph: Graph, onError: (e: unknown) => void): DropStrike {
+export function startDropStrike(graph: Graph): DropStrike {
   const host = hostWindow() as HostWindow;
   const doc = host.document;
   host[TEARDOWN_KEY]?.();
@@ -47,12 +49,13 @@ export function startDropStrike(graph: Graph, onError: (e: unknown) => void): Dr
     });
   }
 
-  async function refresh(): Promise<void> {
+  async function refresh(): Promise<RefreshResult> {
     try {
       dropped = new Set(await graph.queryUuids(droppedBlocksQuery()));
       apply();
-    } catch (e) {
-      onError(e);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error };
     }
   }
 

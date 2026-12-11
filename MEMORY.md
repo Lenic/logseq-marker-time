@@ -315,6 +315,7 @@
 
 ### 其他
 
+- **冷启动时插件比数据库先就绪**（12-11 重启电脑后发现）：Logseq 刚启动时，插件的 `ready` 已经执行，但调用 `logseq.DB.datascriptQuery` 会报 `Error: db-worker has not been initialized`。几秒后再查询就正常了。插件的做法（12-11 修复，用户确认）：这个错误静默重试（每 3 秒），只写 `console.warn`；连续 30 秒还不行，或者遇到别的错误，才弹一次提示。逻辑在 `src/model/failures.ts`。
 - 删除页面会先进回收站（页面上会带 `:logseq.property/deleted-at`）。
 - Logseq 的语言代码：`en`、`zh-CN`、`zh-Hant`、`ja` 等。
 - **页面引用悬停预览自动关闭的 bug**（12-11 在 `plugin-dev` 的测试页面 `mt-hover` 上复测，2.0.4 仍然存在）：
