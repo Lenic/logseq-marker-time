@@ -3,6 +3,7 @@ import '@logseq/libs';
 
 import { startDropStrike } from './features/drop-strike';
 import { handleExit } from './features/on-exit';
+import { startPreviewFix } from './features/preview-fix';
 import { errorText } from './lib/error';
 import { watchEditorExit } from './logseq/editor-exit';
 import { logseqGraph } from './logseq/graph';
@@ -104,6 +105,16 @@ async function main(): Promise<void> {
 
   startConversion();
   startDrop();
+  try {
+    const stopPreviewFix = startPreviewFix();
+    logseq.beforeunload(() => {
+      stopPreviewFix();
+      return Promise.resolve();
+    });
+  } catch (e) {
+    // A workaround: if it cannot start, Logseq works as it does without it
+    console.error(LOG, 'the preview fix failed to start', e);
+  }
   console.info(LOG, 'ready');
   await logseq.UI.showMsg(m.started, 'success', { timeout: 2000 });
 }
