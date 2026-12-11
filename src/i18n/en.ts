@@ -51,7 +51,8 @@ export const en = {
   missing: (names: string[]) =>
     `Missing: ${names.join(', ')}. Switching the marker on again in the settings creates it.`,
 
-  // Converting markers. Items: "#done 2026-12-11 11:49" or the marker as written
+  // Converting a block. Items: "#done 2026-12-11 11:49" or the marker as written
+  linked: (names: string[]) => `Linked: ${names.map((n) => `@${n}`).join(', ')}`,
   converted: (items: string[]) => `Converted: ${items.join(', ')}`,
   duplicate: (items: string[]) => `Not converted, the block already has the tag: ${items.join(', ')}`,
   badTime: (items: string[]) => `Not converted, not a valid time: ${items.join(', ')}`,

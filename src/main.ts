@@ -40,7 +40,7 @@ function startConversion(): void {
     queue = queue
       .then(() => handleExit(deps, uuid, text))
       .then((outcome) => {
-        if (outcome !== 'no-markers') console.info(LOG, 'left block', uuid, outcome);
+        if (outcome !== 'nothing-to-do') console.info(LOG, 'left block', uuid, outcome);
       })
       .catch((e: unknown) => {
         console.error(LOG, 'handling the block failed', uuid, e);

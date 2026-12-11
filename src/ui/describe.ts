@@ -59,6 +59,7 @@ export interface Toast {
 // The toasts for one converted block: what was done first, then what was not
 export function describeConversion(m: Messages, r: ConversionReport): Toast[] {
   const toasts: Toast[] = [];
+  if (r.linked.length) toasts.push({ text: m.linked(r.linked), status: 'success' });
   for (const { marker, steps } of r.fixed)
     toasts.push({ text: m.fixed(marker, describeSteps(m, steps)), status: 'success' });
   if (r.converted.length) {

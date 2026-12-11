@@ -1,5 +1,6 @@
-// Converting the markers of one block (see MEMORY.md, section 5.2): "@done(2026-12-11 11:49)"
-// becomes the tag #done plus the property done-time, and the marker text goes.
+// Converting one block when the user leaves it: "@Dave" becomes a link to the page Dave (see
+// MEMORY.md, section 5.4), then "@done(2026-12-11 11:49)" becomes the tag #done plus the property
+// done-time and the marker text goes (section 5.2). The text is written back once.
 import type { Graph } from '../logseq/graph';
 import type { Conversion, Occurrence } from '../model/marker-text';
 import type { Marker } from '../model/markers';
@@ -9,12 +10,14 @@ import type { SwitchOnResult } from './switch';
 
 import { findMarkers, planConversion } from '../model/marker-text';
 import { roleIdent } from '../model/markers';
+import { linkMentions } from '../model/mention';
 
 import { switchOff, switchOn } from './switch';
 
 export type Failure = Extract<SwitchOnResult, { ok: false }>;
 
 export interface ConversionReport {
+  linked: string[]; // names of the mentions turned into links
   converted: Conversion[];
   duplicates: Occurrence[];
   badTimes: Occurrence[];
@@ -45,24 +48,32 @@ async function prepare(graph: Graph, marker: Marker, report: ConversionReport): 
 }
 
 // `text` is what the editor held when the block was left, already saved by Logseq. It is written
-// back without the converted markers: the same text Logseq just saved, so every other reference in
-// it is resolved exactly as Logseq resolved it. null when the text has no markers.
+// back with the mentions linked and without the converted markers: otherwise the same text Logseq
+// just saved, so every other reference in it is resolved exactly as Logseq resolved it. null when
+// the text has neither mentions nor markers.
 export async function convertBlock(graph: Graph, uuid: string, text: string): Promise<ConversionReport | null> {
-  const markers = [...new Set(findMarkers(text).map((o) => o.marker))];
-  if (!markers.length) return null;
-  const report: ConversionReport = { converted: [], duplicates: [], badTimes: [], fixed: [], switchedOff: [] };
+  const linked = linkMentions(text);
+  const markers = [...new Set(findMarkers(linked.text).map((o) => o.marker))];
+  if (!markers.length && !linked.names.length) return null;
+  const report: ConversionReport = {
+    linked: linked.names,
+    converted: [],
+    duplicates: [],
+    badTimes: [],
+    fixed: [],
+    switchedOff: [],
+  };
 
   const ready = new Map<Marker, ReadyTag>();
   for (const marker of markers) {
     const tag = await prepare(graph, marker, report);
     if (tag) ready.set(marker, tag);
   }
-  if (!ready.size) return report;
 
-  const block = await graph.readBlock(uuid);
-  if (!block) return report;
-  const tagged = new Set([...ready].filter(([, tag]) => block.tagIds.includes(tag.id)).map(([marker]) => marker));
-  const plan = planConversion(text, { active: new Set(ready.keys()), tagged });
+  const block = ready.size ? await graph.readBlock(uuid) : null;
+  if (ready.size && !block) return report;
+  const tagged = new Set([...ready].filter(([, tag]) => block?.tagIds.includes(tag.id)).map(([marker]) => marker));
+  const plan = planConversion(linked.text, { active: new Set(ready.keys()), tagged });
   report.duplicates = plan.duplicates;
   report.badTimes = plan.badTimes;
 
@@ -74,6 +85,6 @@ export async function convertBlock(graph: Graph, uuid: string, text: string): Pr
     await graph.setBlockProperty(uuid, roleIdent(c.marker, 'time'), c.ms);
     report.converted.push(c);
   }
-  if (plan.convert.length) await graph.setBlockText(uuid, plan.text);
+  if (plan.convert.length || linked.names.length) await graph.setBlockText(uuid, plan.text);
   return report;
 }

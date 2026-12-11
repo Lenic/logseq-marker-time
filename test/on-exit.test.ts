@@ -47,10 +47,19 @@ describe('handleExit', () => {
     expect(block.text).toBe('fix');
   });
 
-  it('ignores text without markers, without reading anything', async () => {
+  it('links a mention once the block has been left and saved', async () => {
+    const graph = readyGraph('done');
+    const block = addBlock(graph, 'b1', 'ask @Dave');
+    const { d, reports } = deps(graph);
+    expect(await handleExit(d, 'b1', 'ask @Dave')).toBe('handled');
+    expect(reports[0]?.linked).toEqual(['Dave']);
+    expect(block.text).toBe('ask [@Dave]([[Dave]])');
+  });
+
+  it('ignores text without markers or mentions, without reading anything', async () => {
     const graph = readyGraph('done');
     const { d } = deps(graph);
-    expect(await handleExit(d, 'b1', 'plain text')).toBe('no-markers');
+    expect(await handleExit(d, 'b1', 'plain text')).toBe('nothing-to-do');
   });
 
   it('does nothing while the block is still being edited (the window lost focus)', async () => {

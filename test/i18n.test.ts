@@ -33,6 +33,7 @@ describe('messages', () => {
       m.created('done'),
       m.fixed('done', ['a', 'b']),
       m.missing(['done-time']),
+      m.linked(['Dave', '小明']),
       m.converted(['#done 2026-12-11']),
       m.duplicate(['@done(1)']),
       m.badTime(['@done(x)']),

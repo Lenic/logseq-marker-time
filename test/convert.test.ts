@@ -37,6 +37,7 @@ describe('convertBlock', () => {
     const graph = readyGraph('done');
     const block = addBlock(graph, 'b1', 'a @date(2026-12-11)');
     expect(await convertBlock(graph, 'b1', block.text)).toEqual({
+      linked: [],
       converted: [],
       duplicates: [],
       badTimes: [],
@@ -87,6 +88,31 @@ describe('convertBlock', () => {
     const report = await convertBlock(graph, 'b1', '@done(2026-12-11)');
     expect(report?.switchedOff[0]?.failure.reason).toBe('blocked');
     expect(graph.byIdent(pluginTag('done'))?.enabled).toBe(false);
+  });
+
+  it('links mentions in a block without markers, reading no tags', async () => {
+    const graph = readyGraph('done');
+    const block = addBlock(graph, 'b1', 'ask @Dave');
+    const report = await convertBlock(graph, 'b1', block.text);
+    expect(report).toMatchObject({ linked: ['Dave'], converted: [] });
+    expect(block.text).toBe('ask [@Dave]([[Dave]])');
+    expect(graph.calls).toEqual(['setBlockText b1']);
+  });
+
+  it('links mentions and converts markers in one write', async () => {
+    const graph = readyGraph('done');
+    const block = addBlock(graph, 'b1', 'ask @Dave @done(2026-12-11)');
+    const report = await convertBlock(graph, 'b1', block.text);
+    expect(report).toMatchObject({ linked: ['Dave'], converted: [{ marker: 'done' }] });
+    expect(block.text).toBe('ask [@Dave]([[Dave]])');
+    expect(graph.calls.filter((c) => c.startsWith('setBlockText'))).toHaveLength(1);
+  });
+
+  it('links mentions even when the markers stay', async () => {
+    const graph = readyGraph('done');
+    const block = addBlock(graph, 'b1', 'ask @Dave @date(2026-12-11)');
+    await convertBlock(graph, 'b1', block.text);
+    expect(block.text).toBe('ask [@Dave]([[Dave]]) @date(2026-12-11)');
   });
 
   it('converts the markers that are ready even when another one is not', async () => {

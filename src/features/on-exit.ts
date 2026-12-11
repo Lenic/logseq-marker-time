@@ -4,6 +4,7 @@ import type { Graph } from '../logseq/graph';
 import type { ConversionReport } from './convert';
 
 import { findMarkers } from '../model/marker-text';
+import { findMentions } from '../model/mention';
 
 import { convertBlock } from './convert';
 
@@ -29,22 +30,23 @@ async function waitFor(deps: ExitDeps, timeout: number, test: () => Promise<bool
   }
 }
 
-export type ExitOutcome = 'no-markers' | 'still-editing' | 'not-saved' | 'handled';
+export type ExitOutcome = 'nothing-to-do' | 'still-editing' | 'not-saved' | 'handled';
 
 export async function handleExit(deps: ExitDeps, uuid: string, editorText: string): Promise<ExitOutcome> {
   const text = editorText.trim();
-  const occurrences = findMarkers(text);
-  if (!occurrences.length) return 'no-markers';
+  // What converting looks for, as written: "@done(…)", "@Dave"
+  const found = [...findMarkers(text), ...findMentions(text)].map((o) => o.raw);
+  if (!found.length) return 'nothing-to-do';
 
   const left = await waitFor(deps, LEFT_TIMEOUT, async () => (await deps.graph.editingBlock()) !== uuid);
   if (!left) return 'still-editing';
 
   // Saved when the stored text matches the editor's. With two pages of the same name the editor
   // shows one as [[uuid]] while the stored text names it, so they never match: then settle for the
-  // markers being stored.
+  // markers and mentions being stored.
   const stored = async (): Promise<string> => (await deps.graph.readBlock(uuid))?.text.trim() ?? '';
   const exact = await waitFor(deps, SAVED_TIMEOUT, async () => (await stored()) === text);
-  const saved = exact || (await stored().then((s) => occurrences.every((o) => s.includes(o.raw))));
+  const saved = exact || (await stored().then((s) => found.every((raw) => s.includes(raw))));
   if (!saved) return 'not-saved';
 
   try {

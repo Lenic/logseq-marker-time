@@ -73,6 +73,7 @@ describe('describeConversion', () => {
     const m = messagesFor('zh-CN');
     expect(
       describeConversion(m, {
+        linked: ['Dave', '小明'],
         converted: [{ marker: 'done', time: '2026-12-11 11:49', ms: 0 }],
         duplicates: [{ marker: 'done', time: '2026-12-12', raw: '@done(2026-12-12)', start: 0, end: 0 }],
         badTimes: [{ marker: 'date', time: 'x', raw: '@date(x)', start: 0, end: 0 }],
@@ -80,6 +81,7 @@ describe('describeConversion', () => {
         switchedOff: [{ marker: 'drop', failure: { ok: false, reason: 'missing', steps: [CREATE_TIME] } }],
       }),
     ).toEqual([
+      { text: '已链接：@Dave，@小明', status: 'success' },
       { text: '已转换：#done 2026-12-11 11:49', status: 'success' },
       { text: '未转换，块上已经有这个标签：@done(2026-12-12)', status: 'warning' },
       { text: '未转换，时间无效：@date(x)', status: 'warning' },
