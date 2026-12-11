@@ -127,7 +127,7 @@
   - 内部名字：`plugin.class.<插件ID>/done`、`plugin.property.<插件ID>/done-time`，没有随机后缀。
   - 选择理由：插件能自己修改（改类型、增删标签属性、开关隐藏）；datetime 值**不会**链接到日记页（用户明确不要这个功能）；不带后缀。
   - 这些标签和属性**必须由插件创建**：用户在界面里建的总带随机后缀，而且在用户命名空间里。
-- 开关属性：`plugin.property.<插件ID>/enabled`，复选框类型，默认隐藏，**写在每个标记标签本身上**（是标签自己的属性，不是标签属性）。具体效果待在 `plugin-dev` 上实测后和用户讨论。
+- 开关属性：`plugin.property.<插件ID>/enabled`，复选框类型，默认隐藏，**写在每个标记标签本身上**（是标签自己的属性，不是标签属性）。12-11 实测可行：标签的标签属性仍然只有 `xx-time`；因为默认隐藏，标签页上看不到它。
 - 其他用户标签和属性在用户命名空间（`user.class/…`、`user.property/…`），内部名字不带后缀。
 - **不兼容旧图谱**：旧方案（用户命名空间的标记标签和属性）的数据不再使用。
 - **不做的功能**：只输入 `#done` 而没有时间时，自动记录当前时间。（Logseq 的默认值只支持文本、数字、复选框，datetime 不能设默认值。）
@@ -179,7 +179,9 @@
 
 - 分支 **`feat/marker-conversion`**（从 `main` 切出），按顺序提交 3 次：
   1. **骨架和工具链**：清掉旧功能，只留构建配置、国际化框架、测试；Node 26、pnpm（corepack）、TypeScript 6、Vitest 5、ESLint、Prettier；插件 ID 改为 UUID。——**12-11 已完成并提交**。用户已在 Logseq 里卸载旧插件 `marker-time`、加载新插件，在 `plugin-dev` 上确认能启动。
-  2. **设置对话框**（第 5.1 节）：先给用户看界面草图再写；写之前先在 `plugin-dev` 上实测 `enabled` 属性在标签上的效果。
+  2. **设置对话框**（第 5.1 节）：**12-11 已完成并提交**。用户确认了草图、工具栏图标 `ti-clock-check`，以及冲突提示后面加「查看」链接（点了关掉对话框，跳到那个同名的东西）。在 `plugin-dev` 上实测通过：冲突提示、创建、自动修正的 toast、总开关、Esc、深色主题。对话框垂直居中，免得被右上角的 toast 盖住。
+     - 代码结构：`src/model/`（纯逻辑：`plan.ts` 根据快照算出阻止原因或步骤）、`src/logseq/graph.ts`（API 薄接口）、`src/features/switch.ts`（反复「读快照 → 计划 → 执行」，最多 3 轮，还有步骤就算修不好）、`src/ui/`（对话框）。测试用 `test/fixtures.ts` 里的假图谱。
+     - 待用户确认：`enabled` 也按冲突规则检查，所以图谱里有用户自己的 `enabled` 属性时，**6 个标记都打不开**。
   3. **标记转换**（第 5.2 节）。
 - 所有功能完成后由用户手工合并到 `main`。
 - 旧分支 `fix-conversion-and-datetime` 已废弃并删除（最后提交 `32223e8`）。它的两条修复思路已写进第 5.2 节：每次转换前重新读取、先加标签属性最后删文字；datetime 写本地时间的毫秒时间戳。
@@ -229,6 +231,22 @@
 - 查询语句 `(property :user.property/xxx "值")` 里写的是内部名字。
 - 块上的标签有两种显示：写在正文里（`#xxx` 是文字的一部分），或者显示在行尾（在行末从补全列表回车选中时，Logseq 会把它移出正文）。两种都是块的标签，查询结果相同。
 - 属性类型：`default`（文本，每个值是一个独立的文本块实体）、`datetime`（数字）、`date`（指向日记页，没有时间）、`checkbox` 等。属性实体上的类型字段是 `:logseq.property/type`。
+
+### 建标签时的冲突（12-11 在 `plugin-dev` 上实测）
+
+- **`createTag` 从不拒绝**：已有同名的普通页面、用户标签时，它都会再建一个插件标签，两者并存，界面上分不出来。所以**插件必须自己先查冲突**。
+- 内部名字**区分大小写**：`createTag('revert')` 和 `createTag('Revert')` 建出两个不同的标签（`…/revert`、`…/Revert`）。
+- `createTag` 遇到**完全相同的内部名字**时返回已有的标签，不会重复建。`upsertProperty` 也一样（新建的属性 uuid 由内部名字决定，形如 `00000002-…`）。
+- **查冲突的方法**：`:block/name` 是标题转小写，用它查出所有同名实体，内部名字不是本插件的就算冲突。普通页面的 `:block/tags` 是 `:logseq.class/Page`，标签是 `:logseq.class/Tag`。
+- 查找 API：`getTag` 接受内部名字（带不带开头的 `:` 都行）；`getTag(名字)` 返回一个；`getTagsByName(名字)` 返回**所有**同名标签，包括插件标签（所以 `#drop` 删除线按名字也能找到插件标签，但会混进同名的用户标签）；`getProperty(名字)` 返回插件自己的属性。
+- `getBlockProperties(标签uuid)` 返回的 key 是完整内部名字，例如 `:plugin.property.<ID>/enabled`。
+- **自动修正实测可行**（12-11，属性还没有值时）：
+  - 类型、单值/多值、默认隐藏：`upsertProperty('done-time', {type, cardinality, hide})` 就能改回。按短名字调用时，对应到插件自己的属性（按内部名字，不看标题）。
+  - 标签属性：先 `removeBlockProperty(标签uuid, ':logseq.property.class/properties')`，再 `upsertBlockProperty(标签uuid, ':logseq.property.class/properties', [属性id])`。
+  - 标题被改：`renamePage(uuid, '原来的名字')` 对标签和属性都有效。按名字查不到改了名的实体，所以插件自己的实体要按内部名字查。
+- 从插件里用 `logseq.DB.datascriptQuery` 取 pull 结果，key 会被改写：`id`、`uuid`、`ident`、`title`、`name`、`tags`、`cardinality`（值是 `:db.cardinality/one`），其余保留完整名字，例如 `:logseq.property/type`、`:logseq.property/hide?`、`:logseq.property.class/properties`、`:plugin.property.<ID>/enabled`。没设置的属性不会出现在结果里。
+- 在块里输入 `#confirm` 再按 Esc，会建出用户标签 `user.class/confirm-<后缀>`，块的标题变成 `typed #[[<标签uuid>]]`。
+- `plugin-dev` 里保留了冲突样本：普通页面 `date`、普通页面 `Revert`、用户标签 `confirm`（在页面 `mt-exp` 的块里），以及插件标签 `done`（带 `done-time`、`enabled = true`）。
 
 ### 编辑和保存
 

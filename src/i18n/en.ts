@@ -3,6 +3,51 @@
 export const en = {
   started: 'Marker Time started',
   startFailed: (error: string) => `Marker Time failed to start: ${error}`,
+
+  settings: {
+    command: 'Marker Time: Settings',
+    title: 'Marker Time · Settings',
+    all: 'All markers',
+    close: 'Close',
+    busy: 'Working…',
+    show: 'Show',
+    loadFailed: (error: string) => `Could not read the settings: ${error}`,
+  },
+
+  // Why a marker cannot be switched on. `name` is shown as written: "#done", "done-time", "date"
+  blocker: {
+    page: (name: string) => `A page named “${name}” already exists. Rename it, then switch this on again.`,
+    tag: (name: string) =>
+      `A tag #${name} that this plugin did not create already exists. Delete it, then switch this on again.`,
+    property: (name: string) =>
+      `A property ${name} that this plugin did not create already exists. Delete it, then switch this on again.`,
+    other: (name: string) =>
+      `Something named “${name}” already exists. Rename or delete it, then switch this on again.`,
+    inTrash: (name: string) => `The recycle bin holds “${name}”. Delete it for good, then switch this on again.`,
+    ownDeleted: (name: string) =>
+      `This plugin’s ${name} is in the recycle bin. Restore it or delete it for good, then switch this on again.`,
+    ownWrongKind: (name: string) =>
+      `This plugin’s ${name} was turned into something else. Delete it, then switch this on again.`,
+  },
+  unfixable: (changes: string[]) => `Could not fix: ${changes.join('; ')}. Fix it by hand, then switch this on again.`,
+  failed: (error: string) => `Error: ${error}`,
+
+  // What switching on did, or could not do
+  change: {
+    createProperty: (name: string) => `create property ${name}`,
+    createTag: (name: string) => `create tag #${name}`,
+    rename: (from: string, to: string) => `rename ${from} back to ${to}`,
+    type: (name: string, type: string) => `set the type of ${name} back to ${type}`,
+    cardinality: (name: string) => `make ${name} single-valued again`,
+    hidden: (name: string) => `hide ${name} by default again`,
+    tagProperties: (tag: string, property: string) => `make ${property} the only tag property of #${tag}`,
+  },
+  typeNames: {
+    datetime: 'date & time',
+    checkbox: 'checkbox',
+  } as Record<string, string>,
+  created: (marker: string) => `#${marker}: created its tag and properties`,
+  fixed: (marker: string, changes: string[]) => `#${marker}: fixed automatically: ${changes.join('; ')}`,
 };
 
 export type Messages = typeof en;

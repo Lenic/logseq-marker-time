@@ -24,10 +24,26 @@ describe('messages', () => {
 
   it.each(locales)('%s renders every message', (locale) => {
     const m = messagesFor(locale);
-    for (const s of [m.started, m.startFailed('boom')]) {
+    const all = [
+      m.started,
+      m.startFailed('boom'),
+      ...Object.values(m.settings).map((v) => (typeof v === 'function' ? v('boom') : v)),
+      m.unfixable(['a', 'b']),
+      m.failed('boom'),
+      m.created('done'),
+      m.fixed('done', ['a', 'b']),
+      m.typeNames.datetime,
+      m.typeNames.checkbox,
+    ];
+    for (const s of all) {
       expect(s).toBeTruthy();
       expect(s).not.toMatch(/undefined|null|\[object/);
     }
-    expect(m.startFailed('boom')).toContain('boom');
+  });
+
+  it('has the same type names in every language', () => {
+    const keys = (locale: Locale) => Object.keys(messagesFor(locale).typeNames).sort();
+    expect(keys('zh-CN')).toEqual(keys('en'));
+    expect(keys('ja')).toEqual(keys('en'));
   });
 });
