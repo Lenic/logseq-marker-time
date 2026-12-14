@@ -1,6 +1,6 @@
 {
   "name": "logseq-marker-time",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Turns @done(…) time markers into tags with date-time properties, links @Name mentions, strikes through #drop blocks and adds a read-only lock (Logseq DB version)",
   "private": true,
   "type": "module",
