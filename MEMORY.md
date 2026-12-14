@@ -11,11 +11,8 @@
 **12-14 下午**：用户让我检查 README 和现有功能是否一致。功能各节都对得上；更新了开头（不再写「正在重做」，列出全部功能）、加了「要求」和「从旧版升级」两节、补了只读锁里「新建的块也是锁定的」、改了目录结构里 `main.ts` 的说明。顺便补上了 `test/i18n.test.ts` 里漏掉的只读锁提示（README 的开发规则要求每条提示都加进这个测试）。已提交（`16f7634`）。
 - 加了英文和日文版 README（见第 3 节），`scripts/pack.ts` 把三份 README 都打进 zip，`package.json` 的描述改成概括全部功能。中文版里两处 Logseq 界面名字改成 Logseq 中文界面的实际译法（「手动载入插件」「已链接的引用」「设置 → 常规 → 语言」）。
 - 12-14 收尾：版本号改为 `0.2.0`，合并到 `main`。剩下：用户在 manka 的设置里打开需要的标记和只读锁；`@提及`补全（新功能，有 3 点待定）。
-- **12-14 开始讨论 `@提及`自动补全**（第 7 节）。用户已答了第一轮（插入 `@Name`、候选限 `#Person`、新建人自动加 `#Person`、排序待定），我查了 manka 里 `#Person` 的来历。**用户已答第二轮：先看草图，确认后照我推荐的做**（草图见第 7 节）。原来的推荐是：
-  1. 排序方式（我推荐：先前缀匹配、再包含匹配；同组内按最近一次被提及的时间，从近到远；再按名字升序）。
-  2. 新建人加 `#Person` 时，图谱里找不到 `Person` 标签怎么办（我推荐：按标题找唯一的同名标签；找不到或有多个就不加，toast 提示）。
-  3. `@types/node` 这类误转换：修改 `@Name` 规则（名字后面紧跟 `/` 时不转换），以及要不要清理 manka 里 9 个误转的链接和空页面（我推荐：规则要改；清理另做，先列清单给用户确认）。
-  4. 补全的细节（我推荐）：`@` 前面是行首、空格或标点时才弹出（邮箱里的 `@` 不弹）；不区分大小写；输入法还没上屏时不弹、不抢回车；↑↓ 选择、Enter 或 Tab 确认、Esc 关闭，鼠标也能点；最多 8 条；没有匹配就不显示，照常打字，离开编辑时按新人处理。
+- **12-14 `@提及`自动补全完成**（第 7 节），提交 `60d6d4c`，按用户要求用 `--no-ff` 合并到 `main`。版本号仍是 `0.2.0`（用户没说要改）。顺带改了 `@名字` 转换：新人的页面加 `#Person`，`@types/node` 这类包名不再转换（第 5.4 节）。
+- 还没做：清理 manka 里 9 个误转的旧链接和空页面（先列清单给用户确认，见第 7 节）。
 
 **12-14 傍晚：manka 检查**（manka-2 已由用户改名为 **manka**，内部名 `logseq_db_manka`，目录 `~/logseq/graphs/manka`；另有目录 `manka-bak`，12-11 10:03 的，应该是原来的旧图谱；`manka-source`、`manka-imported`、`qqqq` 已不在了）。用户重启 Logseq 后切到 manka，我只读检查，结果见第 9 节「12-14 检查」。结论：图谱和插件都正常。
 
@@ -38,7 +35,7 @@
 - 一个 Logseq **DB 版**插件（Logseq 2.0.4），目录 `~/logseq-marker-time`，TypeScript，pnpm。
 - 按新的数据模型重做的插件（见第 5、6 节）在分支 `feat/marker-conversion` 上完成，**12-14 以 `0.2.0` 合并到 `main`**。
 - 新插件已有：设置对话框（标记开关、只读锁开关）、标记转换、`@Name` 转链接、`#drop` 删除线、只读锁、悬停预览修复、提示信息国际化（en / zh-CN / ja）。
-- 新插件还没有：`@提及`输入时的自动补全（旧版也没有，是新功能）。
+- 12-14 加了 `@提及`输入时的自动补全（旧版没有的新功能）。
 - 旧插件（插件 ID `marker-time`，已由用户在 Logseq 里卸载）是合并前 `main` 的最后一个提交 `e2f507e`，旧代码可以用 `git show e2f507e:src/features/<文件>` 查看。
 - 图谱：
   - **`logseq_db_manka`**：业务图谱，12-11 按新规则重建（当时叫 manka-2，12-14 用户改名为 manka，见第 9 节）。新插件已在上面运行，但 6 个标记和只读锁的开关都还没打开。
@@ -216,9 +213,9 @@
 
 - `@Dave` → `[@Dave]([[Dave]])`，在离开编辑时和标记转换一起处理：先转链接，再转标记，最后一次写回文字（同样用编辑框里的文字，见 5.2）。
 - **不加开关**，一直生效（开关存不进图谱：`@Name` 没有对应的标签）。
-- 页面不存在时，照旧由 Logseq 新建这个页面。
-- 识别规则照旧版：名字由字母、数字、`_`、`-` 组成（包括中文、日文）；不转换邮箱、网址里的 `@`、行内代码和代码块、已有的链接和页面引用、`@done(…)` 这类标记（名字后面紧跟 `(` 的都不算）。
-- 和以后的 `@提及`补全的衔接（补全插入 `@Name` 还是完整链接）等做补全时再定。
+- 页面不存在时，由 Logseq 新建这个页面，插件再给它加上 `#Person`（12-14 用户要求）；提示写「@Zed（新建页面，已加 #Person）」。已存在的页面不管有没有 `#Person` 都不动。`#Person` = 图谱里唯一一个标题为 `Person` 的标签（任何命名空间）；没有或不止一个时只建页面、不加标签，提示说明原因（警告色）。
+- 识别规则照旧版：名字由字母、数字、`_`、`-` 组成（包括中文、日文）；不转换邮箱、网址里的 `@`、行内代码和代码块、已有的链接和页面引用、`@done(…)` 这类标记（名字后面紧跟 `(` 的都不算）。12-14 加：名字后面紧跟 `/` 的也不算（`@types/node` 这类包名）。
+- 和 `@提及`补全的衔接（12-14 定）：补全只插入 `@Name `，转链接由这里做。
 
 ### 5.5 只读锁（12-14 设计定稿并完成，规则部分沿用旧版 `e2f507e:src/features/readonly.ts`）
 
@@ -261,6 +258,7 @@
   8. **只读锁**（第 5.5 节）：**12-14 已完成并提交**（`ca6775a`）。在 `plugin-dev` 的 `mt-ro` 页面上实测通过：设置里打开、关闭；页面 `true`、子块 `false`、孙块 `true` 时各块的图标；点被锁的文字不进入编辑；单击锁图标 300 毫秒后进入编辑、图标变蓝，再单击退出；双击切换自己的值；双击继承来的锁提示；`edit_block` 进入被锁的块被退出并提示；点铅笔退出编辑；引用（`mt-conv` 页面底部）和放大进入时不继承页面；块右键菜单和页面「…」菜单的添加、移除和重复操作的提示；页面标题可以编辑，页面图标单击不做事、双击切换；深色主题；关掉开关后图标消失、可以正常编辑。
      - 代码：`src/model/lock.ts`（纯函数：沿显示链算状态 `lockState`、图标 `lockMark`、点击动作 `iconAction`、命中图标 `onIcon`、样式 `LOCK_STYLE`）、`src/features/lock.ts`（DOM：给每个块的 `.block-row` 加 `data-mt-lock`，图标是 `::after` 加 SVG mask；在主窗口捕获 `pointerdown` 拦截点击；`focusin` 兜底；右键菜单的操作）。`main.ts` 里的 `keepFresh` 是 `#drop` 和只读锁共用的「图谱变化后重新读取、失败时静默重试」。
      - 为了只读锁，把「标记」推广成「功能」（`Feature = Marker | 'readonly'`）：`markers.ts` 加了角色 `lock`、`featureRoles`、`switchRole`；`plan.ts` 的 `planMarker` 改名 `planFeature`，`Snapshot.marker` 改成 `feature`；`switch.ts` 的开关存在 `switchRole` 对应的实体上（标记是标签，只读锁是 `readonly` 属性）。
+  9. **`@提及`自动补全**（第 7 节）：12-14 完成，分支 `feat/mention-autocomplete`（从 `main` 的 `13c898c` 切出），提交 `60d6d4c`，已合并到 `main`。`plugin-dev` 的 `mt-complete` 页面实测通过：刚打 `@` 列出 8 人；`@Ja` 只剩 3 人；↓ 再 Enter 插入 `@Jason `、不新建块；`@n` 开头匹配和中间包含之间有细线；Esc 关闭后继续打字不再弹出、仍在编辑；Tab 插入；鼠标点击插入；邮箱不弹；中文输入法拼写「cang」时隐藏、「苍」上屏后显示「苍老师」并能插入；深色主题；离开编辑后全部转成链接，新人 `Newbie` 的页面带上了 `#Person`，提示注明「新建页面，已加 #Person」。后来加了 ⌃N ⌃P，共 170 个测试。
 - 分支上的提交（从旧到新）：`03d840a` 骨架和工具链 → `3795be2` 设置对话框 → `0b2cb01` 开关属性改名 `marker-enabled` → `6954d98` 标记转换 → `41249e5` `#drop` 删除线 → `63d1a7b` 悬停预览修复 → `793504c` `@Name` 转链接 → `5c133b0` 冷启动静默重试 → `ff3740f` 12-11 收工时对本文件的更新 → `ca6775a` 只读锁（12-14）。
 - 12-14 用户让我把分支合并到 `main`（`--no-ff`），版本 `0.2.0`。
 - **12-11 用户的安排**：
@@ -268,7 +266,7 @@
   - **等所有功能都做完后再统一处理**：manka-2 重建后的界面检查（第 9 节）、版本号改成 `0.2.0`、合并分支、在 manka-2 上启用。
 - 旧分支 `fix-conversion-and-datetime` 已废弃并删除（最后提交 `32223e8`）。它的两条修复思路已写进第 5.2 节：每次转换前重新读取、先加标签属性最后删文字；datetime 写本地时间的毫秒时间戳。
 
-## 7. `@提及`输入时的自动补全（12-14 开始讨论，下一个要做的功能）
+## 7. `@提及`输入时的自动补全（12-14 设计并完成，已合并到 `main`）
 
 - 背景（12-11 评估）：Logseq 2.0.4 本身没有 `@` 补全；插件 API 也不能自定义触发字符，需要自己监听编辑框、画补全列表、截获 ↑↓/Enter/Tab/Esc。难点：跟着光标的列表；这些键 Logseq 自己也在用，截错会破坏编辑；中文、日文输入法（还没上屏时不能触发，也不能抢输入法的回车）；往编辑框插入文字后要让 Logseq 知道内容变了。
 
@@ -281,12 +279,23 @@
 **12-14 在 manka 上查 `#Person` 的结果（只读）**
 - `#Person` 是用户标签 `user.class/Person`，和 17 个人的页面**都建于 2026-11-25 16:53:44**，即从 DEVONthink 整批导入的时刻。导入规则页里写着「每人一个页面，打自定义标签 `#Person`；`@Holden` → `[@Holden]([[Holden]])`」。所以标签是**导入时**加的，不是插件转换时加的；导入之后没有新建过人。
 - `[@名字]([[…]])` 链接一共指向 26 个页面：17 个人全部带 `#Person`；另外 9 个不是人：`types`、`mdx-js`、`date-fns`、`tailwindcss`、`nuxt`、`conform-to`、`mini`、`me`（页面都建于 2026-12-10 17:54～17:55），以及 `002`（2026-11-30）。前 8 个来自 npm 包名之类的文字（如 `@types/node`），是旧插件当时误转换出来的空页面。
-- **新插件的 `@Name` 规则也会误转 `@types/node`**（名字后面是 `/` 不算排除条件），要不要改、要不要清理那 9 个误转的链接和空页面，待用户决定。
+- 新插件的规则原来也会误转 `@types/node`，12-14 已改（第 5.4 节）。**清理 manka 里那 9 个误转的链接和空页面另做**：先列清单给用户确认。
 - 被提及的次数（链接数）：Holden 39、Jay 30、Dave 26、Sam 21、Haina 18、Jason 9、Carver 8、Yoyo 8、Noah 5、Wind 4、Jackson 3、苍老师 3、Lemon 3、Hanna 2、Emma 1、Mason 1、Shireen 1。12-14 当天已有新块 `@Holden` 被新插件正确转换。
 
 **12-14 用户：先画草图，确认后按我推荐的 4 点做**（第 0 节那 4 点：排序、找不到 `Person` 标签时不加并提示、改规则排除 `@xxx/`（清理旧的误转另做）、补全细节）。
 - 草图（画布）：https://claude.ai/artifact/3tuPvFfqxfCFPJAxW4Qvfi ，6 种情况：刚输入 `@`（列出最近被提及的 8 人）、`@ja`、`@n`（开头匹配和中间包含之间一条细线）、中文名、选中以后、没有这个人。用 manka 的真实人名和最近被提及的日期。
 - 草图里我加的、等用户确认的：每条右边显示最近一次被提及的日期（灰色）；左边是名字首字母的圆形头像；选中后插入 `@Jay` **加一个空格**（中文后面直接接字时，名字会和后面的中文连成一个名字，例如 `@Jay沟通`）；没有这个人时，离开编辑后的提示写「已链接：@Zed（新建页面，已加 #Person）」。
+- **12-14 用户确认了草图**（包括这 4 处细节），按推荐做。草图 ③ 我画漏了 Holden（名字里也有 n，又是最近被提及的，应在 Noah 之后），代码是对的。
+
+**最终规则（已实现）**
+- 候选：图谱里唯一一个标题为 `Person` 的标签下的页面（不在回收站），名字要能被 `@Name` 转换（字母、数字、`_`、`-`），带空格的名字不列出。
+- 弹出条件：光标正好在 `@xxx` 的末尾；`@` 前面是行首或不是「字母、数字、`_`、`/`、`[`、`@`、`.`、`-`」（和转换规则一致，所以邮箱、网址不弹）；光标后面不是名字字符；不在代码、链接、未闭合的行内代码里。没有匹配就不显示。
+- 排序：名字开头匹配的在前，中间包含的在后（中间一条细线）；同组按「最近被提及」从近到远（引用这个页面的块里最新的 `created-at`），再按名字（`localeCompare`）。最多 8 条。右边显示最近被提及的月-日。
+- 按键（在主窗口捕获阶段拦截，只在列表打开、编辑框是事件目标时；纯函数 `listKey` 决定）：↑↓ 或 ⌃N ⌃P（12-14 用户追加，Emacs 习惯）循环选择，Enter/Tab 插入（Shift+Tab 不拦），Esc 关闭并记住这个 `@`（同一个 `@` 不再弹出，直到打别的 `@`）。带 ⌘、⌥ 的组合、其他 Ctrl 组合都不拦。实测 ⌃N ⌃P 在列表里移动，文字和光标不动、不退出编辑。输入法拼写时（`isComposing` 或 `key === 'Process'`）一律不拦；`compositionstart` 时隐藏列表，`compositionend` 后重新计算。
+- 插入：选中 `@` 到光标这一段，用 `document.execCommand('insertText')` 换成 `@Name `（光标后已有空白就不再加空格），可以撤销。鼠标用 `mousedown` 并 `preventDefault`，编辑框不失焦。
+- 列表画在 Logseq 主窗口的 `body` 上（`position: fixed`，不在 Logseq 的 React 树里），位置用「复制编辑框样式的隐藏 div」算出 `@` 的坐标，放在 `@` 那一行下面，放不下就放上面。颜色用 Logseq 的 CSS 变量，深色主题自动适配。编辑框失焦、页面滚动时关闭。
+- 人员名单在每个 `@` 开始时读一次（两条查询），同一个 `@` 打字期间不重读。
+- 代码：`src/model/mention-complete.ts`（纯函数：`findTrigger`、`rankPeople`、`insertion`、查询和 `toPeople`）、`src/features/person.ts`（找 Person 标签、读人员名单，转换也用）、`src/features/mention-complete.ts`（DOM、事件）、`src/features/convert.ts`（新人加 `#Person`）。
 
 ## 8. Logseq 2.0.4 实测结论
 
@@ -393,6 +402,15 @@
 - 插件 API 有 `registerBlockContextMenuItem`（块圆点的右键菜单）和 `registerPageMenuItem`（页面右上角「…」菜单，回调参数 `page`，用 `getPage` 取 uuid）。菜单项的 DOM 是 `.ui__dropdown-menu-item`；菜单很长，窗口矮时下面的项要滚动才看得到。
 - 主窗口的 `logseq.api.set_theme_mode('dark' | 'light')` 可以切换主题，用来截图检查深色效果。
 - 页面有隐藏属性后，标题下面会出现 Logseq 自己的「显示隐藏属性」和「添加属性」，是正常现象。
+
+### 输入和编辑框（12-14 为 `@提及`补全实测）
+
+- 在主窗口 `keydown` 捕获阶段对 ↑↓、Tab、Enter、Esc 调 `preventDefault` + `stopImmediatePropagation`，Logseq 不会跳块、缩进、新建块、退出编辑。
+- `document.execCommand('insertText', false, 文字)`（先 `setSelectionRange` 选中要替换的部分）插入的文字，Logseq 照常保存，也能撤销。
+- 输入法拼写时的 `keydown` 带 `isComposing: true`。
+- **坑：Logseq 记着「输入法正在拼写」**。用 CDP 模拟时，如果 `Input.imeSetComposition` 之后没有正常上屏（例如拼写中按了 Enter，焦点跑到新块），`compositionend` 不会触发，Logseq 之后**所有的输入都不保存**（编辑框里有字，数据库里是空的），直到再完整拼写一次（`Input.imeSetComposition` 再 `Input.insertText`，会触发 `compositionend`）。测试输入法时一定要以上屏结束。
+- `updateBlock` 写入 `[[新名字]]` 后，页面在调用返回时就已经建好；马上 `addBlockTag(页面uuid, 标签uuid)` 可以给页面加标签。
+- 用 `import_edn`（非 datoms 格式）可以建出没有后缀的用户标签和带标签的页面，用来准备测试数据：`['^ ', '~:classes', ['^ ', '~:user.class/Person', ['^ ', '~:block/title', 'Person']], '~:pages-and-blocks', [['^ ', '~:page', ['^ ', '~:block/title', 'Holden', '~:build/tags', ['~:user.class/Person']], '~:blocks', []]]]` 的 JSON，传给主窗口的 `logseq.api.import_edn(字符串)`。在块里打 `#Person` 建标签的测试没成功，原因是上面那个输入法的坑。
 
 ### 其他
 
@@ -517,5 +535,5 @@
   - 进入、离开编辑：`ev("await logseq.api.edit_block('<uuid>'); return 1")`，再 `ev("await logseq.api.exit_editing_mode(); return 1")`，之后等 2.5 秒再查结果
   - 打开设置对话框：`ev("document.querySelector('[data-on-click=\"openSettings\"]').click(); return 1")`；对话框里的元素用 `pv` 查（它在插件的 iframe 里），例如 `.mt-row`、`.mt-master`、`.mt-close`
   - 读插件日志：`send('Runtime.enable')` 后收 `Runtime.consoleAPICalled`，按 `[marker-time]` 过滤；会先回放之前的日志
-- `plugin-dev` 里的测试页面：`mt-conv`（标记转换）、`mt-drop`（删除线）、`mt-hover`（悬停预览，下方的 `[[date]]` 能复现 bug）、`mt-mention`（`@Name`）、`mt-exp`（冲突样本）、`mt-ro`（只读锁：页面 `true`，`ro parent > ro child(false) > ro grandchild(true)`，`ro other` 引用了 `mt-conv`）。
+- `plugin-dev` 里的测试页面：`mt-conv`（标记转换）、`mt-drop`（删除线）、`mt-hover`（悬停预览，下方的 `[[date]]` 能复现 bug）、`mt-mention`（`@Name`）、`mt-exp`（冲突样本）、`mt-ro`（只读锁：页面 `true`，`ro parent > ro child(false) > ro grandchild(true)`，`ro other` 引用了 `mt-conv`）、`mt-complete`（`@提及`补全）。12-14 用 `import_edn` 建了用户标签 `user.class/Person` 和 7 个人：Holden、Jay、Jackson、Jason、Noah、Haina、苍老师；测试时又建出了 `Zed`、`Newbie`、`no`（都带 `#Person`）。
 - 点击、双击用 `Input.dispatchMouseEvent`：双击要发两组 `mousePressed` / `mouseReleased`，第二组 `clickCount: 2`。块圆点右键：`.bullet-container` 上发 `button: 'right'`。
