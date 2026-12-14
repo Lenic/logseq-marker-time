@@ -56,8 +56,10 @@ When you leave the block, `@Dave` becomes `[@Dave]([[Dave]])`, a link to the pag
 
 - If there is no such page yet, Logseq creates it and the plugin tags it `#Person`; the message says "new page, tagged #Person". Pages that already exist are never touched, tag or no tag.
   - `#Person` means the one tag in the graph named `Person`. If there is none, or more than one, the page is created untagged and the message tells you why.
-- Names are letters, digits, `_` and `-`, and may be Chinese or Japanese.
-- Left alone: email addresses (`me@example.com`), `@` inside URLs, package names like `@types/node` (a name followed by `/`), inline code and code blocks, existing links and page references, and markers such as `@done(…)`.
+- What counts as a name:
+  - The first character after the `@` is an **uppercase letter** (accented ones like `É` included), or a **Chinese** or **Japanese** character (kanji, hiragana, katakana). Letters, digits, `_` and `-` may follow. So `@mini`, `@me` and `@002` are not names.
+  - The `@` sits at the **start of a line**, after a **space**, or after **Chinese or Japanese punctuation** (`，。、「」（）“”…` and the like). ASCII punctuation doesn't count, so `问@Jay` and `(@Jay)` stay as they are.
+- Anything that isn't a name is left as written. Also left alone: email addresses (`me@example.com`), `@` inside URLs, package names like `@types/node` (a name followed by `/`), inline code and code blocks, existing links and page references, and markers such as `@done(…)`.
 - Always on; there is no switch for it.
 
 ### @ autocomplete
@@ -65,11 +67,11 @@ When you leave the block, `@Dave` becomes `[@Dave]([[Dave]])`, a link to the pag
 Type `@` in a block and a list of the people in your graph (pages tagged `#Person`) opens under it. Keep typing to narrow it down:
 
 - Names that start with what you typed come first; names that merely contain it follow, below a thin line. Within each group, the people mentioned most recently (by any block that references them) come first, then the rest by name. Up to eight are shown, each with the day they were last mentioned in gray.
-- Matching ignores case; Chinese and Japanese names match character by character.
+- Matching ignores case: `@ja` lists Jay too, and picking him inserts a proper `@Jay`. Chinese and Japanese names match character by character. `#Person` pages whose names break the rule above are not listed.
 - Use ↑ and ↓, or ⌃N and ⌃P (Ctrl-N, Ctrl-P) as in Emacs, to move; Enter or Tab to pick; Esc to close. Or just click a name. When the list isn't open, these keys do what they always do.
 - Picking inserts `@Name` and a space, so whatever you type next doesn't run into the name. It inserts plain text only; the link is made when you leave the block, as described above.
-- No match, no list: just keep typing. When you leave the block, the name is treated as a new person (a new page tagged `#Person`).
-- No list for `@` in email addresses, URLs, inline code or code blocks. While a Chinese or Japanese input method is still composing, the list steps aside and leaves Enter to the input method.
+- No match, no list: just keep typing. When you leave the block, a valid name is treated as a new person (a new page tagged `#Person`); anything else stays as written. So a lowercase `@ja` you typed out without picking from the list is not converted.
+- The list opens only when the `@` is at the start of a line or follows a space or Chinese or Japanese punctuation, and never in email addresses, URLs, inline code or code blocks. While a Chinese or Japanese input method is still composing, the list steps aside and leaves Enter to the input method.
 
 ### #drop strikethrough
 

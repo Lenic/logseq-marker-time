@@ -38,11 +38,23 @@ const PEOPLE = [
 const end = (text: string) => findTrigger(text, text.length);
 
 describe('findTrigger', () => {
-  it('finds the "@" being typed, at the start, after a space or punctuation', () => {
+  it('finds the "@" being typed, at the start or after whitespace, in any case', () => {
     expect(end('@')).toEqual({ start: 0, query: '' });
     expect(end('和 @Ja')).toEqual({ start: 2, query: 'Ja' });
-    expect(end('(@苍')).toEqual({ start: 1, query: '苍' });
+    expect(end('和 @ja')).toEqual({ start: 2, query: 'ja' });
+    expect(end('问一下\u3000@苍')).toEqual({ start: 4, query: '苍' });
+  });
+
+  it('finds the "@" after Chinese or Japanese punctuation', () => {
     expect(end('问一下，@No')).toEqual({ start: 4, query: 'No' });
+    expect(end('（@苍')).toEqual({ start: 1, query: '苍' });
+    expect(end('「@')).toEqual({ start: 1, query: '' });
+  });
+
+  it('ignores "@" right after ASCII punctuation or a character', () => {
+    expect(end('(@苍')).toBeNull();
+    expect(end(',@No')).toBeNull();
+    expect(end('问@No')).toBeNull();
   });
 
   it('ignores emails, URLs, package names, links and code', () => {

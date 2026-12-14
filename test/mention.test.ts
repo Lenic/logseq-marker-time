@@ -16,6 +16,36 @@ describe('linkMentions', () => {
     );
   });
 
+  it('takes a name that starts with an uppercase letter, Chinese or Japanese', () => {
+    expect(linkMentions('@Émile @苍老师 @さくら @タロウ @山田').names).toEqual([
+      'Émile',
+      '苍老师',
+      'さくら',
+      'タロウ',
+      '山田',
+    ]);
+  });
+
+  it('takes "@" only at the start or after whitespace, full-width included', () => {
+    expect(linkMentions('和\u3000@Jay\t@Sam').names).toEqual(['Jay', 'Sam']);
+  });
+
+  it('takes "@" after Chinese or Japanese punctuation', () => {
+    const text = '问，@Jay、@Sam。@Haina（@Noah）「@苍老师」“@Dave”…@Emma—@Lemon·@Mason：@Wind';
+    expect(linkMentions(text).names).toEqual([
+      'Jay',
+      'Sam',
+      'Haina',
+      'Noah',
+      '苍老师',
+      'Dave',
+      'Emma',
+      'Lemon',
+      'Mason',
+      'Wind',
+    ]);
+  });
+
   it.each([
     ['an email', 'mail me@example.com'],
     ['a URL', 'see https://x.com/@dave'],
@@ -26,6 +56,12 @@ describe('linkMentions', () => {
     ['a marker', 'done @done(2026-12-10)'],
     ['a lone @', 'at @ noon'],
     ['@@', 'double @@Dave'],
+    ['a lowercase name', 'ask @mini and @me'],
+    ['a name starting with a digit', 'Nov 30 · @002'],
+    ['a name starting with "_"', 'see @_x'],
+    ['a package name', 'upgrade @types/compression and @Nuxt/ui'],
+    ['"@" after a letter or a Chinese character', 'ask@Dave 问@Jay'],
+    ['"@" after ASCII punctuation', '(@Dave) ,@Jay "@Sam" :@Amy'],
   ])('leaves %s alone', (_, text) => {
     expect(linkMentions(text)).toEqual({ text, names: [] });
   });
