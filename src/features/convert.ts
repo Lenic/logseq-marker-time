@@ -1,5 +1,5 @@
-// Converting one block when the user leaves it: "@Dave" becomes a link to the page Dave (see
-// MEMORY.md, section 5.4), then "@done(2026-12-11 11:49)" becomes the tag #done plus the property
+// Converting one block when the user leaves it: "@Dave" becomes a link to the page Dave, which is
+// created and tagged #Person when there is none yet (see MEMORY.md, sections 5.4 and 7), then "@done(2026-12-11 11:49)" becomes the tag #done plus the property
 // done-time and the marker text goes (section 5.2). The text is written back once.
 import type { Graph } from '../logseq/graph';
 import type { Conversion, Occurrence } from '../model/marker-text';
@@ -12,12 +12,15 @@ import { findMarkers, planConversion } from '../model/marker-text';
 import { roleIdent } from '../model/markers';
 import { linkMentions } from '../model/mention';
 
+import { findPersonTag } from './person';
 import { switchOff, switchOn } from './switch';
 
 export type Failure = Extract<SwitchOnResult, { ok: false }>;
 
 export interface ConversionReport {
   linked: string[]; // names of the mentions turned into links
+  // Mentioned people whose page did not exist: Logseq created it; tagged: #Person was added
+  newPeople: { name: string; tagged: boolean }[];
   converted: Conversion[];
   duplicates: Occurrence[];
   badTimes: Occurrence[];
@@ -57,6 +60,7 @@ export async function convertBlock(graph: Graph, uuid: string, text: string): Pr
   if (!markers.length && !linked.names.length) return null;
   const report: ConversionReport = {
     linked: linked.names,
+    newPeople: [],
     converted: [],
     duplicates: [],
     badTimes: [],
@@ -85,6 +89,31 @@ export async function convertBlock(graph: Graph, uuid: string, text: string): Pr
     await graph.setBlockProperty(uuid, roleIdent(c.marker, 'time'), c.ms);
     report.converted.push(c);
   }
+  const missing = await missingPages(graph, linked.names);
   if (plan.convert.length || linked.names.length) await graph.setBlockText(uuid, plan.text);
+  if (missing.length) report.newPeople = await tagNewPeople(graph, missing);
   return report;
+}
+
+// The mentioned names no page goes by yet: writing the links creates their pages
+async function missingPages(graph: Graph, names: readonly string[]): Promise<string[]> {
+  const missing: string[] = [];
+  for (const name of new Set(names)) {
+    const named = await graph.findByName(name.toLowerCase());
+    if (!named.some((e) => !e.deleted)) missing.push(name);
+  }
+  return missing;
+}
+
+// Tags the pages just created for these names with #Person, when the graph has one Person tag
+async function tagNewPeople(graph: Graph, names: readonly string[]): Promise<ConversionReport['newPeople']> {
+  const tag = await findPersonTag(graph);
+  const result: ConversionReport['newPeople'] = [];
+  for (const name of names) {
+    const page = (await graph.findByName(name.toLowerCase())).find((e) => e.kind === 'page' && !e.deleted);
+    if (!page) continue;
+    if (tag) await graph.addBlockTag(page.uuid, tag.uuid);
+    result.push({ name, tagged: tag !== null });
+  }
+  return result;
 }

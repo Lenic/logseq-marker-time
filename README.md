@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 A plugin for Logseq's DB version. Its main job: turn time markers like `@done(2026-12-11 11:49)` into a tag plus a date-and-time property. It also:
 
-- turns `@Name` into a link to that person's page;
+- suggests people tagged `#Person` as you type `@`, and turns `@Name` into a link to that person's page;
 - strikes through blocks tagged `#drop`;
 - adds a read-only lock that guards blocks and pages against accidental edits;
 - fixes page-reference previews that close on their own.
@@ -52,11 +52,24 @@ Write `@done(2026-12-11 11:49)` in a block. It is converted **when you leave the
 
 ### @Name links
 
-When you leave the block, `@Dave` becomes `[@Dave]([[Dave]])`, a link to the page with that name. Logseq creates the page if it doesn't exist yet. Markers in the same block are handled in the same pass.
+When you leave the block, `@Dave` becomes `[@Dave]([[Dave]])`, a link to the page with that name. Markers in the same block are handled in the same pass.
 
+- If there is no such page yet, Logseq creates it and the plugin tags it `#Person`; the message says "new page, tagged #Person". Pages that already exist are never touched, tag or no tag.
+  - `#Person` means the one tag in the graph named `Person`. If there is none, or more than one, the page is created untagged and the message tells you why.
 - Names are letters, digits, `_` and `-`, and may be Chinese or Japanese.
-- Left alone: email addresses (`me@example.com`), `@` inside URLs, inline code and code blocks, existing links and page references, and markers such as `@done(…)`.
+- Left alone: email addresses (`me@example.com`), `@` inside URLs, package names like `@types/node` (a name followed by `/`), inline code and code blocks, existing links and page references, and markers such as `@done(…)`.
 - Always on; there is no switch for it.
+
+### @ autocomplete
+
+Type `@` in a block and a list of the people in your graph (pages tagged `#Person`) opens under it. Keep typing to narrow it down:
+
+- Names that start with what you typed come first; names that merely contain it follow, below a thin line. Within each group, the people mentioned most recently (by any block that references them) come first, then the rest by name. Up to eight are shown, each with the day they were last mentioned in gray.
+- Matching ignores case; Chinese and Japanese names match character by character.
+- Use ↑ and ↓, or ⌃N and ⌃P (Ctrl-N, Ctrl-P) as in Emacs, to move; Enter or Tab to pick; Esc to close. Or just click a name. When the list isn't open, these keys do what they always do.
+- Picking inserts `@Name` and a space, so whatever you type next doesn't run into the name. It inserts plain text only; the link is made when you leave the block, as described above.
+- No match, no list: just keep typing. When you leave the block, the name is treated as a new person (a new page tagged `#Person`).
+- No list for `@` in email addresses, URLs, inline code or code blocks. While a Chinese or Japanese input method is still composing, the list steps aside and leaves Enter to the input method.
 
 ### #drop strikethrough
 
@@ -164,6 +177,7 @@ While working, keep `pnpm dev` running and reload the plugin from Logseq's Plugi
 │   │   ├── markers.ts      # The six markers and the lock: names and internal names of tags and properties
 │   │   ├── marker-text.ts  # Finds markers in text, parses times, computes the converted text
 │   │   ├── mention.ts      # Finds @Name and turns it into a link
+│   │   ├── mention-complete.ts  # @ autocomplete: the @ being typed, ranking people, the text to insert
 │   │   ├── drop.ts         # #drop strikethrough: style, query, which blocks to mark or unmark
 │   │   ├── lock.ts         # Read-only lock: state along what is displayed, icons, what a click does
 │   │   ├── entity.ts       # Normalises query results into entities
@@ -176,9 +190,11 @@ While working, keep `pnpm dev` running and reload the plugin from Logseq's Plugi
 │   │   └── locale.ts       # Reads Logseq's language setting
 │   ├── features/
 │   │   ├── switch.ts       # Turns markers and the lock on and off: read → plan → apply until nothing is left
-│   │   ├── convert.ts      # Converts one block: @Name links, marker checks, tag and time, writes the text back
+│   │   ├── convert.ts      # Converts one block: @Name links (new people get #Person), marker checks, tag and time, writes the text back
 │   │   ├── drop-strike.ts  # #drop strikethrough: marks the blocks on screen
 │   │   ├── lock.ts         # Read-only lock: icons, blocking clicks, click and double-click, menu actions
+│   │   ├── mention-complete.ts  # @ autocomplete: the list, keys and mouse, inserting the name
+│   │   ├── person.ts       # Finds the Person tag and the people tagged with it
 │   │   ├── preview-fix.ts  # Preview fix
 │   │   └── on-exit.ts      # When to convert: the block was really left and its text saved
 │   ├── ui/

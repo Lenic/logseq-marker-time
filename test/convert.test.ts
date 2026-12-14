@@ -38,6 +38,7 @@ describe('convertBlock', () => {
     const block = addBlock(graph, 'b1', 'a @date(2026-12-11)');
     expect(await convertBlock(graph, 'b1', block.text)).toEqual({
       linked: [],
+      newPeople: [],
       converted: [],
       duplicates: [],
       badTimes: [],
@@ -123,5 +124,38 @@ describe('convertBlock', () => {
     expect(report?.converted.map((c) => c.marker)).toEqual(['done']);
     expect(report?.switchedOff.map((s) => s.marker)).toEqual(['date']);
     expect(block.text).toBe('x @date(2026-12-12)');
+  });
+});
+
+describe('mentioning someone new', () => {
+  const personTag = () => entity({ title: 'Person', kind: 'tag', ident: ':user.class/Person' });
+
+  it('tags the page the link created with #Person', async () => {
+    const tag = personTag();
+    const graph = readyGraph();
+    graph.entities.push(tag);
+    const block = addBlock(graph, 'b1', 'ask @Zed');
+    const report = await convertBlock(graph, 'b1', block.text);
+    const page = graph.entities.find((e) => e.title === 'Zed');
+    expect(report?.newPeople).toEqual([{ name: 'Zed', tagged: true }]);
+    expect(graph.calls).toEqual(['setBlockText b1', `addBlockTag ${page?.uuid ?? ''} ${tag.uuid}`]);
+  });
+
+  it('leaves a page that already exists alone, whatever its tags', async () => {
+    const graph = readyGraph();
+    graph.entities.push(personTag(), entity({ title: 'Dave', kind: 'page' }));
+    const block = addBlock(graph, 'b1', 'ask @dave and @Dave');
+    const report = await convertBlock(graph, 'b1', block.text);
+    expect(report?.newPeople).toEqual([]);
+    expect(graph.calls).toEqual(['setBlockText b1']);
+  });
+
+  it('creates the page untagged when there is no single Person tag', async () => {
+    const graph = readyGraph();
+    graph.entities.push(personTag(), entity({ title: 'person', kind: 'tag', ident: ':user.class/person' }));
+    const block = addBlock(graph, 'b1', 'ask @Zed');
+    const report = await convertBlock(graph, 'b1', block.text);
+    expect(report?.newPeople).toEqual([{ name: 'Zed', tagged: false }]);
+    expect(graph.calls).toEqual(['setBlockText b1']);
   });
 });

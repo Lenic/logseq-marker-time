@@ -59,7 +59,16 @@ export interface Toast {
 // The toasts for one converted block: what was done first, then what was not
 export function describeConversion(m: Messages, r: ConversionReport): Toast[] {
   const toasts: Toast[] = [];
-  if (r.linked.length) toasts.push({ text: m.linked(r.linked), status: 'success' });
+  if (r.linked.length) {
+    const created = new Map(r.newPeople.map((p) => [p.name, p.tagged]));
+    const items = r.linked.map((name) => {
+      const tagged = created.get(name);
+      if (tagged === undefined) return `@${name}`;
+      return tagged ? m.newPerson(name) : m.newPage(name);
+    });
+    const untagged = r.newPeople.some((p) => !p.tagged);
+    toasts.push({ text: m.linked(items), status: untagged ? 'warning' : 'success' });
+  }
   for (const { marker, steps } of r.fixed)
     toasts.push({ text: m.fixed(marker, describeSteps(m, steps)), status: 'success' });
   if (r.converted.length) {

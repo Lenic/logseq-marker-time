@@ -44,12 +44,15 @@ export const zhCN: Messages = {
   fixed: (marker, changes) => `#${marker}：已自动修正——${changes.join('；')}`,
   missing: (names) => `找不到 ${names.join('、')}。在设置中重新打开这个标记，会自动补建。`,
 
-  linked: (names) => `已链接：${names.map((n) => `@${n}`).join('，')}`,
+  linked: (items) => `已链接：${items.join('，')}`,
+  newPerson: (name) => `@${name}（新建页面，已加 #Person）`,
+  newPage: (name) => `@${name}（新建页面，没有加标签：图谱里找不到唯一的 Person 标签）`,
   converted: (items) => `已转换：${items.join('，')}`,
   duplicate: (items) => `未转换，块上已经有这个标签：${items.join('，')}`,
   badTime: (items) => `未转换，时间无效：${items.join('，')}`,
   switchedOff: (marker, reason) => `#${marker} 的转换已关闭。${reason}`,
   convertFailed: (error) => `转换失败：${error}`,
+  completeHint: '↑↓ 或 ⌃N ⌃P 选择 · Enter / Tab 确认 · Esc 关闭',
   dropFailed: (error) => `#drop 删除线出错：${error}`,
 
   lock: {

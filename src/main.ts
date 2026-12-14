@@ -6,6 +6,7 @@ import '@logseq/libs';
 
 import { startDropStrike } from './features/drop-strike';
 import { startLock } from './features/lock';
+import { startMentionComplete } from './features/mention-complete';
 import { handleExit } from './features/on-exit';
 import { startPreviewFix } from './features/preview-fix';
 import { errorText } from './lib/error';
@@ -201,6 +202,19 @@ async function main(): Promise<void> {
   startConversion();
   startDrop();
   startReadonlyLock(m);
+  try {
+    const stopComplete = startMentionComplete({
+      graph: logseqGraph,
+      hint: async () => (await currentMessages()).completeHint,
+    });
+    logseq.beforeunload(() => {
+      stopComplete();
+      return Promise.resolve();
+    });
+  } catch (e) {
+    // Typing works as it does without it
+    console.error(LOG, 'the @mention autocomplete failed to start', e);
+  }
   try {
     const stopPreviewFix = startPreviewFix();
     logseq.beforeunload(() => {

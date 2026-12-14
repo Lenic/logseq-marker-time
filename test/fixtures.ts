@@ -123,6 +123,11 @@ export function fakeGraph(entities: Entity[] = [], options: FakeOptions = {}): F
       write(`setBlockText ${uuid}`);
       const block = graph.blocks.get(uuid);
       if (block) block.text = text;
+      // As Logseq does: a [[page]] reference to a name nothing goes by creates the page
+      for (const [, title = ''] of text.matchAll(/\[\[([^\]]+)\]\]/g)) {
+        if (!graph.entities.some((e) => e.title.toLowerCase() === title.toLowerCase()))
+          graph.entities.push(entity({ title, kind: 'page' }));
+      }
       return Promise.resolve();
     },
     editingBlock() {

@@ -53,12 +53,17 @@ export const en = {
     `Missing: ${names.join(', ')}. Switching the marker on again in the settings creates it.`,
 
   // Converting a block. Items: "#done 2026-12-11 11:49" or the marker as written
-  linked: (names: string[]) => `Linked: ${names.map((n) => `@${n}`).join(', ')}`,
+  // Items: "@Dave", or newPerson / newPage for a page the link created
+  linked: (items: string[]) => `Linked: ${items.join(', ')}`,
+  newPerson: (name: string) => `@${name} (new page, tagged #Person)`,
+  newPage: (name: string) => `@${name} (new page, not tagged: the graph has no single tag named Person)`,
   converted: (items: string[]) => `Converted: ${items.join(', ')}`,
   duplicate: (items: string[]) => `Not converted, the block already has the tag: ${items.join(', ')}`,
   badTime: (items: string[]) => `Not converted, not a valid time: ${items.join(', ')}`,
   switchedOff: (marker: string, reason: string) => `Conversion of #${marker} has been switched off. ${reason}`,
   convertFailed: (error: string) => `Conversion failed: ${error}`,
+  // The @mention list's footer
+  completeHint: '↑↓ or ⌃N ⌃P select · Enter / Tab insert · Esc close',
   dropFailed: (error: string) => `The #drop strikethrough failed: ${error}`,
 
   // The read-only lock

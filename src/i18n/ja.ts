@@ -50,12 +50,16 @@ export const ja: Messages = {
   fixed: (marker, changes) => `#${marker}：自動修正しました——${changes.join('、')}`,
   missing: (names) => `${names.join('、')} が見つかりません。設定でこのマーカーをもう一度オンにすると作成されます。`,
 
-  linked: (names) => `リンクしました：${names.map((n) => `@${n}`).join('、')}`,
+  linked: (items) => `リンクしました：${items.join('、')}`,
+  newPerson: (name) => `@${name}（ページを新規作成し、#Person を付けました）`,
+  newPage: (name) =>
+    `@${name}（ページを新規作成しました。Person という名前のタグが 1 つに決まらないため、タグは付けていません）`,
   converted: (items) => `変換しました：${items.join('、')}`,
   duplicate: (items) => `変換しませんでした（ブロックにすでにタグがあります）：${items.join('、')}`,
   badTime: (items) => `変換しませんでした（日時が正しくありません）：${items.join('、')}`,
   switchedOff: (marker, reason) => `#${marker} の変換をオフにしました。${reason}`,
   convertFailed: (error) => `変換に失敗しました：${error}`,
+  completeHint: '↑↓ または ⌃N ⌃P で選択 · Enter / Tab 決定 · Esc 閉じる',
   dropFailed: (error) => `#drop の取り消し線でエラーが発生しました：${error}`,
 
   lock: {
