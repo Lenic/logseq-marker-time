@@ -280,6 +280,21 @@
 - `#Person` 是用户标签 `user.class/Person`，和 17 个人的页面**都建于 2026-11-25 16:53:44**，即从 DEVONthink 整批导入的时刻。导入规则页里写着「每人一个页面，打自定义标签 `#Person`；`@Holden` → `[@Holden]([[Holden]])`」。所以标签是**导入时**加的，不是插件转换时加的；导入之后没有新建过人。
 - `[@名字]([[…]])` 链接一共指向 26 个页面：17 个人全部带 `#Person`；另外 9 个不是人：`types`、`mdx-js`、`date-fns`、`tailwindcss`、`nuxt`、`conform-to`、`mini`、`me`（页面都建于 2026-12-10 17:54～17:55），以及 `002`（2026-11-30）。前 8 个来自 npm 包名之类的文字（如 `@types/node`），是旧插件当时误转换出来的空页面。
 - 新插件的规则原来也会误转 `@types/node`，12-14 已改（第 5.4 节）。**清理 manka 里那 9 个误转的链接和空页面另做**：先列清单给用户确认。
+- **12-14 清单（只读查的）**：9 个页面都是空页面（没有内容块，只有 `Page` 标签），各只被 1 个块引用：
+  | 页面 | 所在页面 | 块里现在的写法 | 原文应是 |
+  |---|---|---|---|
+  | types | 25-0918 | `升级 react-router 和  [@types]([[types]])/compression` | `@types/compression` |
+  | mdx-js | 25-0918 | `升级 [@mdx-js]([[mdx-js]])/rollup 包` | `@mdx-js/rollup` |
+  | date-fns | 25-0918 | `升级 [@date-fns]([[date-fns]])/tz 包` | `@date-fns/tz` |
+  | tailwindcss | 25-0918 | `升级 [@tailwindcss]([[tailwindcss]])/vite 包` | `@tailwindcss/vite` |
+  | nuxt | 25-1113 | `升级 [@nuxt]([[nuxt]])/ui 到 V4` | `@nuxt/ui` |
+  | conform-to | 25-0918 | `升级 [@conform-to]([[conform-to]])/zod 和 zod` | `@conform-to/zod` |
+  | mini | 各系统账号信息 | `值班 分別用 這三台 [@mini]([[mini]])` | `@mini`（可能指 Mac mini，不是人） |
+  | me | ui-2 | ``合并 `feat/ui-2-57` 分支到 `test` [@me]([[me]])`` | `@me` |
+  | 002 | runPlanFollow 接口文档 | `Nov 30, 2026 · [@002]([[002]])`（块建于 11-30） | `@002` |
+  - 前 6 个是包名：我的建议是把块里的链接恢复成原文，再删掉空页面；新规则不会再转换它们。
+  - 后 3 个恢复成 `@xxx` 后，下次编辑那一块时会被**重新转换**，还会被当成新人加上 `#Person`；要用户决定：保留链接、去掉 `@`、放进行内代码，还是别的。
+  - 等用户确认后再改。
 - 被提及的次数（链接数）：Holden 39、Jay 30、Dave 26、Sam 21、Haina 18、Jason 9、Carver 8、Yoyo 8、Noah 5、Wind 4、Jackson 3、苍老师 3、Lemon 3、Hanna 2、Emma 1、Mason 1、Shireen 1。12-14 当天已有新块 `@Holden` 被新插件正确转换。
 
 **12-14 用户：先画草图，确认后按我推荐的 4 点做**（第 0 节那 4 点：排序、找不到 `Person` 标签时不加并提示、改规则排除 `@xxx/`（清理旧的误转另做）、补全细节）。
