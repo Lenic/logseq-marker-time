@@ -11,6 +11,7 @@ export const ja: Messages = {
     close: '閉じる',
     busy: '処理中…',
     show: '表示',
+    lock: '読み取り専用ロック',
     loadFailed: (error) => `設定を読み込めませんでした：${error}`,
   },
 
@@ -56,4 +57,21 @@ export const ja: Messages = {
   switchedOff: (marker, reason) => `#${marker} の変換をオフにしました。${reason}`,
   convertFailed: (error) => `変換に失敗しました：${error}`,
   dropFailed: (error) => `#drop の取り消し線でエラーが発生しました：${error}`,
+
+  lock: {
+    created: '読み取り専用ロック：プロパティを作成しました',
+    fixed: (changes) => `読み取り専用ロック：自動で修正しました：${changes.join('、')}`,
+    switchedOff: (reason) => `読み取り専用ロックをオフにしました。${reason}`,
+    hint: 'このブロックは読み取り専用です。編集するには鍵アイコンをクリックしてください。',
+    noOwn:
+      'ロックは親ブロックかページから来ています。このブロック自身には readonly プロパティがありません。先に追加してください（箇条書きの点を右クリック）。',
+    menuAdd: '読み取り専用プロパティを追加',
+    menuRemove: '読み取り専用プロパティを削除',
+    added: '読み取り専用プロパティを追加しました：ロック中',
+    removed: '読み取り専用プロパティを削除しました',
+    already: 'すでに readonly プロパティがあります。',
+    none: 'readonly プロパティがありません。',
+    off: '読み取り専用ロックがオフです。先に Marker Time の設定でオンにしてください。',
+    failed: (error) => `読み取り専用ロック：${error}`,
+  },
 };

@@ -11,6 +11,7 @@ export const en = {
     close: 'Close',
     busy: 'Working…',
     show: 'Show',
+    lock: 'Read-only lock',
     loadFailed: (error: string) => `Could not read the settings: ${error}`,
   },
 
@@ -59,6 +60,24 @@ export const en = {
   switchedOff: (marker: string, reason: string) => `Conversion of #${marker} has been switched off. ${reason}`,
   convertFailed: (error: string) => `Conversion failed: ${error}`,
   dropFailed: (error: string) => `The #drop strikethrough failed: ${error}`,
+
+  // The read-only lock
+  lock: {
+    created: 'Read-only lock: created its property',
+    fixed: (changes: string[]) => `Read-only lock: fixed automatically: ${changes.join('; ')}`,
+    switchedOff: (reason: string) => `The read-only lock has been switched off. ${reason}`,
+    hint: 'This block is read-only. Click its lock icon to edit it.',
+    noOwn:
+      'The lock comes from a parent block or the page: this block has no readonly property of its own. Add one first (right-click its bullet).',
+    menuAdd: 'Add read-only property',
+    menuRemove: 'Remove read-only property',
+    added: 'Read-only property added: locked',
+    removed: 'Read-only property removed',
+    already: 'It already has a readonly property.',
+    none: 'It has no readonly property.',
+    off: 'The read-only lock is switched off. Switch it on in the Marker Time settings first.',
+    failed: (error: string) => `Read-only lock: ${error}`,
+  },
 };
 
 export type Messages = typeof en;

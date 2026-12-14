@@ -4,7 +4,7 @@ import type { Snapshot } from '../src/model/plan';
 import { describe, expect, it } from 'vitest';
 
 import { ENABLED_PROPERTY } from '../src/model/markers';
-import { planMarker } from '../src/model/plan';
+import { planFeature } from '../src/model/plan';
 
 import { enabledProperty, entity, healthyMarker, pluginProperty, pluginTag } from './fixtures';
 
@@ -13,7 +13,7 @@ function snapshot(entities: Entity[]): Snapshot {
   const named = (name: string): Entity[] => entities.filter((e) => e.title.toLowerCase() === name);
   const own = (ident: string): Entity | null => entities.find((e) => e.ident === ident) ?? null;
   return {
-    marker: 'done',
+    feature: 'done',
     named: { tag: named('done'), time: named('done-time'), enabled: named(ENABLED_PROPERTY) },
     own: {
       tag: own(pluginTag('done')),
@@ -27,13 +27,13 @@ function healthy(): Entity[] {
   return [...healthyMarker('done'), enabledProperty()];
 }
 
-describe('planMarker', () => {
+describe('planFeature', () => {
   it('has nothing to do when everything is in place', () => {
-    expect(planMarker(snapshot(healthy()))).toEqual({ blockers: [], steps: [] });
+    expect(planFeature(snapshot(healthy()))).toEqual({ blockers: [], steps: [] });
   });
 
   it('creates the properties, then the tag, in an empty graph', () => {
-    expect(planMarker(snapshot([])).steps.map((s) => `${s.kind} ${s.role}`)).toEqual([
+    expect(planFeature(snapshot([])).steps.map((s) => `${s.kind} ${s.role}`)).toEqual([
       'createProperty time',
       'createProperty enabled',
       'createTag tag',
@@ -44,8 +44,8 @@ describe('planMarker', () => {
     const [time, tag] = healthyMarker('done');
     if (!time || !tag) throw new Error('fixture');
     tag.tagPropertyIds = [];
-    expect(planMarker(snapshot([tag, enabledProperty()])).steps.map((s) => s.kind)).toEqual(['createProperty']);
-    expect(planMarker(snapshot([time, tag, enabledProperty()])).steps).toEqual([
+    expect(planFeature(snapshot([tag, enabledProperty()])).steps.map((s) => s.kind)).toEqual(['createProperty']);
+    expect(planFeature(snapshot([time, tag, enabledProperty()])).steps).toEqual([
       expect.objectContaining({ kind: 'fixTagProperties', tagUuid: tag.uuid, propertyId: time.id }),
     ]);
   });
@@ -55,7 +55,7 @@ describe('planMarker', () => {
     const tag = entities.find((e) => e.kind === 'tag');
     if (!tag) throw new Error('fixture');
     tag.tagPropertyIds.push(4242);
-    expect(planMarker(snapshot(entities)).steps.map((s) => s.kind)).toEqual(['fixTagProperties']);
+    expect(planFeature(snapshot(entities)).steps.map((s) => s.kind)).toEqual(['fixTagProperties']);
   });
 
   it('lists every property setting that is wrong', () => {
@@ -63,7 +63,7 @@ describe('planMarker', () => {
     const time = entities.find((e) => e.title === 'done-time');
     if (!time) throw new Error('fixture');
     Object.assign(time, { type: 'default', cardinality: 'many', hidden: false });
-    expect(planMarker(snapshot(entities)).steps).toEqual([
+    expect(planFeature(snapshot(entities)).steps).toEqual([
       expect.objectContaining({ kind: 'fixSchema', role: 'time', fields: ['type', 'cardinality', 'hidden'] }),
     ]);
   });
@@ -71,7 +71,7 @@ describe('planMarker', () => {
   it('renames the plugin’s own entities back', () => {
     const entities = healthy();
     for (const e of entities) e.title = e.title === 'done' ? 'Finished' : e.title;
-    expect(planMarker(snapshot(entities)).steps).toEqual([
+    expect(planFeature(snapshot(entities)).steps).toEqual([
       expect.objectContaining({ kind: 'rename', role: 'tag', from: 'Finished', to: 'done' }),
     ]);
   });
@@ -79,7 +79,7 @@ describe('planMarker', () => {
   it('accepts its own entity under a different case only after renaming it back', () => {
     const entities = healthy();
     for (const e of entities) if (e.title === 'done') e.title = 'Done';
-    const plan = planMarker(snapshot(entities));
+    const plan = planFeature(snapshot(entities));
     expect(plan.blockers).toEqual([]);
     expect(plan.steps).toEqual([expect.objectContaining({ kind: 'rename', from: 'Done', to: 'done' })]);
   });
@@ -102,7 +102,7 @@ describe('planMarker', () => {
       ],
       ['a page in the recycle bin has the name', entity({ title: 'done', kind: 'page', deleted: true })],
     ])('%s', (_, other) => {
-      const plan = planMarker(snapshot([...healthy(), other]));
+      const plan = planFeature(snapshot([...healthy(), other]));
       expect(plan.steps).toEqual([]);
       expect(plan.blockers).toEqual([
         expect.objectContaining({
@@ -117,7 +117,7 @@ describe('planMarker', () => {
       const time = entities.find((e) => e.title === 'done-time');
       if (!time) throw new Error('fixture');
       time.deleted = true;
-      expect(planMarker(snapshot(entities)).blockers).toEqual([
+      expect(planFeature(snapshot(entities)).blockers).toEqual([
         { kind: 'ownDeleted', role: 'time', name: 'done-time' },
       ]);
     });
@@ -127,12 +127,12 @@ describe('planMarker', () => {
       const tag = entities.find((e) => e.kind === 'tag');
       if (!tag) throw new Error('fixture');
       tag.kind = 'page';
-      expect(planMarker(snapshot(entities)).blockers).toEqual([{ kind: 'ownWrongKind', role: 'tag', name: 'done' }]);
+      expect(planFeature(snapshot(entities)).blockers).toEqual([{ kind: 'ownWrongKind', role: 'tag', name: 'done' }]);
     });
   });
 
   it('reports every blocker at once', () => {
-    const plan = planMarker(
+    const plan = planFeature(
       snapshot([entity({ title: 'done', kind: 'page' }), entity({ title: 'done-time', kind: 'page' })]),
     );
     expect(plan.blockers.map((b) => b.role).sort()).toEqual(['tag', 'time']);

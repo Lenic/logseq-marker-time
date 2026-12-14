@@ -23,6 +23,7 @@ export interface Graph {
   rename(uuid: string, title: string): Promise<void>;
   setTagProperties(tagUuid: string, propertyIds: number[]): Promise<void>;
   setBlockProperty(uuid: string, ident: string, value: unknown): Promise<void>;
+  removeBlockProperty(uuid: string, ident: string): Promise<void>;
   readBlock(uuid: string): Promise<BlockInfo | null>;
   addBlockTag(uuid: string, tagUuid: string): Promise<void>;
   // Saves text the way the editor does: references are written by name (never as #[[uuid]],
@@ -32,6 +33,11 @@ export interface Graph {
   editingBlock(): Promise<string | null>;
   // Uuids of the blocks a datascript query `[:find ?u …]` returns
   queryUuids(query: string): Promise<string[]>;
+  // The rows a datascript query returns, each as an array of its cells
+  queryRows(query: string): Promise<unknown[][]>;
+  editBlock(uuid: string): Promise<void>;
+  // Leaves the editor; `select` selects the block, as Escape does
+  exitEditing(select: boolean): Promise<void>;
   open(uuid: string): void;
 }
 
@@ -85,6 +91,10 @@ export const logseqGraph: Graph = {
     await logseq.Editor.upsertBlockProperty(uuid, ident, value);
   },
 
+  async removeBlockProperty(uuid, ident) {
+    await logseq.Editor.removeBlockProperty(uuid, ident);
+  },
+
   async readBlock(uuid) {
     const block = (await logseq.Editor.getBlock(uuid)) as unknown;
     if (typeof block !== 'object' || block === null) return null;
@@ -117,6 +127,20 @@ export const logseqGraph: Graph = {
       const cell = Array.isArray(row) ? (row as unknown[])[0] : row;
       return typeof cell === 'string' ? [cell] : [];
     });
+  },
+
+  async queryRows(q) {
+    const rows = (await logseq.DB.datascriptQuery(q)) as unknown;
+    if (!Array.isArray(rows)) return [];
+    return (rows as unknown[]).map((row) => (Array.isArray(row) ? (row as unknown[]) : [row]));
+  },
+
+  async editBlock(uuid) {
+    await logseq.Editor.editBlock(uuid);
+  },
+
+  async exitEditing(select) {
+    await logseq.Editor.exitEditingMode(select);
   },
 
   open(uuid) {

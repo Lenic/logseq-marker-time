@@ -1,7 +1,11 @@
+import type { Notice, OwnChange } from './features/lock';
+import type { Messages } from './i18n';
+
 // Entry point of the plugin.
 import '@logseq/libs';
 
 import { startDropStrike } from './features/drop-strike';
+import { startLock } from './features/lock';
 import { handleExit } from './features/on-exit';
 import { startPreviewFix } from './features/preview-fix';
 import { errorText } from './lib/error';
@@ -9,7 +13,7 @@ import { watchEditorExit } from './logseq/editor-exit';
 import { logseqGraph } from './logseq/graph';
 import { currentMessages } from './logseq/locale';
 import { NO_FAILURE, recordFailure } from './model/failures';
-import { describeConversion } from './ui/describe';
+import { describeConversion, describeFailure, describeSteps } from './ui/describe';
 import { createSettingsDialog } from './ui/settings-dialog';
 
 const LOG = '[marker-time]';
@@ -54,14 +58,14 @@ function startConversion(): void {
   });
 }
 
-// Strikes through blocks tagged #drop. Re-reads them when the graph changes: a tag may have been
-// added or removed anywhere.
-function startDrop(): void {
+type Refresh = () => Promise<{ ok: true } | { ok: false; error: unknown }>;
+
+// Runs `refresh` now, again whenever the graph changes, and on a failure again after a while
+function keepFresh(what: string, refresh: Refresh, failedText: (m: Messages, error: string) => string): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let failures = NO_FAILURE;
-  const strike = startDropStrike(logseqGraph);
-  async function refresh(): Promise<void> {
-    const result = await strike.refresh();
+  async function run(): Promise<void> {
+    const result = await refresh();
     if (result.ok) {
       failures = NO_FAILURE;
       return;
@@ -69,16 +73,16 @@ function startDrop(): void {
     // Right after a cold start Logseq's database is not ready yet: retried silently for a while
     const { state, warn } = recordFailure(failures, result.error, Date.now());
     failures = state;
-    console.warn(LOG, 'reading the #drop blocks failed, retrying', result.error);
+    console.warn(LOG, `reading ${what} failed, retrying`, result.error);
     schedule(3000);
     if (warn) {
       const m = await currentMessages();
-      await logseq.UI.showMsg(m.dropFailed(errorText(result.error)), 'error', { timeout: 8000 });
+      await logseq.UI.showMsg(failedText(m, errorText(result.error)), 'error', { timeout: 8000 });
     }
   }
   function schedule(delay: number): void {
     clearTimeout(timer);
-    timer = setTimeout(() => void refresh(), delay);
+    timer = setTimeout(() => void run(), delay);
   }
   logseq.DB.onChanged(() => {
     schedule(300);
@@ -86,12 +90,92 @@ function startDrop(): void {
   logseq.App.onCurrentGraphChanged(() => {
     schedule(0);
   });
-  logseq.beforeunload(() => {
+  schedule(0);
+  return () => {
     clearTimeout(timer);
+  };
+}
+
+// Strikes through blocks tagged #drop. Re-reads them when the graph changes: a tag may have been
+// added or removed anywhere.
+function startDrop(): void {
+  const strike = startDropStrike(logseqGraph);
+  const stop = keepFresh(
+    'the #drop blocks',
+    () => strike.refresh(),
+    (m, e) => m.dropFailed(e),
+  );
+  logseq.beforeunload(() => {
+    stop();
     strike.stop();
     return Promise.resolve();
   });
-  schedule(0);
+}
+
+async function showNotice(notice: Notice): Promise<void> {
+  const m = await currentMessages();
+  switch (notice.kind) {
+    case 'hint':
+      await logseq.UI.showMsg(m.lock.hint, 'warning', { timeout: 2500 });
+      return;
+    case 'noOwn':
+      await logseq.UI.showMsg(m.lock.noOwn, 'warning', { timeout: 5000 });
+      return;
+    case 'fixed':
+      await logseq.UI.showMsg(m.lock.fixed(describeSteps(m, notice.result.fixed)), 'success', { timeout: 6000 });
+      return;
+    case 'switchedOff': {
+      const reason = describeFailure(m, notice.failure).join(' ');
+      await logseq.UI.showMsg(m.lock.switchedOff(reason), 'warning', { timeout: 8000 });
+      return;
+    }
+    case 'failed':
+      console.error(LOG, 'read-only lock failed', notice.error);
+      await logseq.UI.showMsg(m.lock.failed(errorText(notice.error)), 'error', { timeout: 8000 });
+      return;
+  }
+}
+
+// The read-only lock: re-reads the switch and the values whenever the graph changes. Its menu
+// items are labelled in the language Logseq has when the plugin starts.
+function startReadonlyLock(m: Messages): void {
+  const lock = startLock({ graph: logseqGraph, notify: (n) => void showNotice(n) });
+  const stop = keepFresh(
+    'the read-only values',
+    () => lock.refresh(),
+    (msgs, e) => msgs.lock.failed(e),
+  );
+  async function change(uuid: string | undefined, run: (uuid: string) => Promise<OwnChange>): Promise<void> {
+    try {
+      if (!uuid) return;
+      const result = await run(uuid);
+      const msgs = await currentMessages();
+      if (result === 'done') {
+        await logseq.UI.showMsg(run === lock.addOwn ? msgs.lock.added : msgs.lock.removed, 'success', {
+          timeout: 2000,
+        });
+        return;
+      }
+      const TEXT = { off: msgs.lock.off, already: msgs.lock.already, none: msgs.lock.none } as const;
+      await logseq.UI.showMsg(TEXT[result], 'warning', { timeout: 4000 });
+    } catch (error) {
+      await showNotice({ kind: 'failed', error });
+    }
+  }
+  const pageUuid = async (page: string): Promise<string | undefined> => (await logseq.Editor.getPage(page))?.uuid;
+  logseq.Editor.registerBlockContextMenuItem(m.lock.menuAdd, ({ uuid }) => change(uuid, lock.addOwn));
+  logseq.Editor.registerBlockContextMenuItem(m.lock.menuRemove, ({ uuid }) => change(uuid, lock.removeOwn));
+  logseq.App.registerPageMenuItem(m.lock.menuAdd, ({ page }) => {
+    void pageUuid(page).then((uuid) => change(uuid, lock.addOwn));
+  });
+  logseq.App.registerPageMenuItem(m.lock.menuRemove, ({ page }) => {
+    void pageUuid(page).then((uuid) => change(uuid, lock.removeOwn));
+  });
+  logseq.beforeunload(() => {
+    stop();
+    lock.stop();
+    return Promise.resolve();
+  });
 }
 
 async function main(): Promise<void> {
@@ -116,6 +200,7 @@ async function main(): Promise<void> {
 
   startConversion();
   startDrop();
+  startReadonlyLock(m);
   try {
     const stopPreviewFix = startPreviewFix();
     logseq.beforeunload(() => {

@@ -1,10 +1,10 @@
-// What it takes to switch a marker on: the problems that stop it, or the steps that create and
-// fix its tag and properties. Pure: the caller reads the graph into a snapshot, applies the steps,
+// What it takes to switch a feature (a marker or the read-only lock) on: the problems that stop
+// it, or the steps that create and fix its tag and properties. Pure: the caller reads the graph into a snapshot, applies the steps,
 // reads again and plans again, until nothing is left to do.
 import type { Cardinality, Entity, EntityKind } from './entity';
-import type { Marker, PropertyRole, Role } from './markers';
+import type { Feature, PropertyRole, Role } from './markers';
 
-import { roleIdent, roleName } from './markers';
+import { featureRoles, roleIdent, roleName } from './markers';
 
 export interface PropertySchema {
   type: string;
@@ -14,18 +14,18 @@ export interface PropertySchema {
 
 export const SCHEMAS: Readonly<Record<PropertyRole, PropertySchema>> = {
   time: { type: 'datetime', cardinality: 'one', hidden: true },
+  lock: { type: 'checkbox', cardinality: 'one', hidden: true },
   enabled: { type: 'checkbox', cardinality: 'one', hidden: true },
 };
 
-const ROLES: readonly Role[] = ['time', 'enabled', 'tag'];
-const PROPERTY_ROLES: readonly PropertyRole[] = ['time', 'enabled'];
-
 export interface Snapshot {
-  marker: Marker;
-  // Every entity whose name (the lower-cased title) is the role's name
-  named: Record<Role, Entity[]>;
-  // The plugin's own entity for each role, found by its internal name; null when missing
-  own: Record<Role, Entity | null>;
+  feature: Feature;
+  // For each of the feature's roles, every entity whose name (the lower-cased title) is the
+  // role's name
+  named: Partial<Record<Role, Entity[]>>;
+  // The plugin's own entity for each of the feature's roles, found by its internal name; null
+  // when missing
+  own: Partial<Record<Role, Entity | null>>;
 }
 
 export interface EntityRef {
@@ -64,7 +64,12 @@ export interface Plan {
   steps: Step[];
 }
 
-const EXPECTED_KIND: Readonly<Record<Role, EntityKind>> = { tag: 'tag', time: 'property', enabled: 'property' };
+const EXPECTED_KIND: Readonly<Record<Role, EntityKind>> = {
+  tag: 'tag',
+  time: 'property',
+  lock: 'property',
+  enabled: 'property',
+};
 
 function ref(e: Entity): EntityRef {
   return { uuid: e.uuid, title: e.title, kind: e.kind, deleted: e.deleted };
@@ -72,10 +77,10 @@ function ref(e: Entity): EntityRef {
 
 function blockersOf(s: Snapshot): Blocker[] {
   const blockers: Blocker[] = [];
-  for (const role of ROLES) {
-    const name = roleName(s.marker, role);
-    const ident = roleIdent(s.marker, role);
-    for (const e of s.named[role]) {
+  for (const role of featureRoles(s.feature)) {
+    const name = roleName(s.feature, role);
+    const ident = roleIdent(s.feature, role);
+    for (const e of s.named[role] ?? []) {
       if (e.ident !== ident) blockers.push({ kind: 'conflict', role, name, entity: ref(e) });
     }
     const own = s.own[role];
@@ -86,7 +91,7 @@ function blockersOf(s: Snapshot): Blocker[] {
 }
 
 function propertySteps(s: Snapshot, role: PropertyRole): Step[] {
-  const name = roleName(s.marker, role);
+  const name = roleName(s.feature, role);
   const schema = SCHEMAS[role];
   const own = s.own[role];
   if (!own) return [{ kind: 'createProperty', role, name, schema }];
@@ -98,7 +103,7 @@ function propertySteps(s: Snapshot, role: PropertyRole): Step[] {
 }
 
 function tagSteps(s: Snapshot): Step[] {
-  const name = roleName(s.marker, 'tag');
+  const name = roleName(s.feature, 'tag');
   const tag = s.own.tag;
   if (!tag) return [{ kind: 'createTag', role: 'tag', name }];
   const steps: Step[] = [];
@@ -113,14 +118,21 @@ function tagSteps(s: Snapshot): Step[] {
       tagUuid: tag.uuid,
       tagName: name,
       propertyId: time.id,
-      propertyName: roleName(s.marker, 'time'),
+      propertyName: roleName(s.feature, 'time'),
     });
   }
   return steps;
 }
 
-export function planMarker(s: Snapshot): Plan {
+function isPropertyRole(role: Role): role is PropertyRole {
+  return role !== 'tag';
+}
+
+// Properties first: a marker's tag is linked to its time property once that exists
+export function planFeature(s: Snapshot): Plan {
   const blockers = blockersOf(s);
   if (blockers.length) return { blockers, steps: [] };
-  return { blockers, steps: [...PROPERTY_ROLES.flatMap((role) => propertySteps(s, role)), ...tagSteps(s)] };
+  const roles = featureRoles(s.feature);
+  const properties = roles.filter(isPropertyRole).flatMap((role) => propertySteps(s, role));
+  return { blockers, steps: [...properties, ...(roles.includes('tag') ? tagSteps(s) : [])] };
 }

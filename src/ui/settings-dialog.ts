@@ -1,17 +1,17 @@
 import type { SwitchOnResult } from '../features/switch';
-// The settings dialog: one checkbox per marker plus an "all markers" checkbox (see MEMORY.md,
-// section 5.1). It is drawn in the plugin's own iframe, shown over Logseq with showMainUI.
+// The settings dialog: one checkbox per marker plus an "all markers" checkbox, and below them one
+// for the read-only lock (see MEMORY.md, sections 5.1 and 5.5). It is drawn in the plugin's own iframe, shown over Logseq with showMainUI.
 // Nothing here is stored: the switches live on the tags, errors only until the dialog closes.
 import type { Messages } from '../i18n';
 import type { Graph } from '../logseq/graph';
-import type { Marker } from '../model/markers';
+import type { Feature } from '../model/markers';
 
 import './settings-dialog.css';
 
 import { isSwitchedOn, switchOff, switchOn } from '../features/switch';
 import { errorText } from '../lib/error';
 import { currentMessages } from '../logseq/locale';
-import { MARKERS } from '../model/markers';
+import { isMarker, LOCK, MARKERS } from '../model/markers';
 import { masterState, masterTarget } from '../model/switches';
 
 import { describeBlocker, describeFailure, describeSteps } from './describe';
@@ -24,7 +24,7 @@ interface Problem {
 }
 
 interface Row {
-  marker: Marker;
+  feature: Feature;
   on: boolean;
   busy: boolean;
   problems: Problem[];
@@ -119,10 +119,15 @@ export function createSettingsDialog(graph: Graph): SettingsDialog {
     }
     if (master) {
       const ARIA = { on: 'true', off: 'false', mixed: 'mixed' } as const;
-      master.setAttribute('aria-checked', ARIA[masterState(rows.map((r) => r.on))]);
+      master.setAttribute('aria-checked', ARIA[masterState(markerRows().map((r) => r.on))]);
       master.setAttribute('aria-busy', String(masterBusy));
-      master.disabled = masterBusy || rows.some((r) => r.busy);
+      master.disabled = masterBusy || markerRows().some((r) => r.busy);
     }
+  }
+
+  // The rows the "all markers" checkbox covers: not the lock's
+  function markerRows(): Row[] {
+    return rows.filter((r) => isMarker(r.feature));
   }
 
   async function toggle(row: Row): Promise<void> {
@@ -132,17 +137,17 @@ export function createSettingsDialog(graph: Graph): SettingsDialog {
     update();
     try {
       if (row.on) {
-        await switchOff(graph, row.marker);
+        await switchOff(graph, row.feature);
         row.on = false;
       } else {
-        const result = await switchOn(graph, row.marker);
+        const result = await switchOn(graph, row.feature);
         row.on = result.ok;
         row.problems = problemsOf(m, result);
-        if (result.ok) await toast(row.marker, result);
-        else console.warn(LOG, 'switching on failed', row.marker, result);
+        if (result.ok) await toast(row.feature, result);
+        else console.warn(LOG, 'switching on failed', row.feature, result);
       }
     } catch (e) {
-      console.error(LOG, 'switching failed', row.marker, e);
+      console.error(LOG, 'switching failed', row.feature, e);
       row.problems = [{ text: m.failed(errorText(e)) }];
     } finally {
       row.busy = false;
@@ -150,19 +155,23 @@ export function createSettingsDialog(graph: Graph): SettingsDialog {
     }
   }
 
-  async function toast(marker: Marker, r: Extract<SwitchOnResult, { ok: true }>): Promise<void> {
-    if (r.created.length) await logseq.UI.showMsg(m.created(marker), 'success', { timeout: 3000 });
-    if (r.fixed.length)
-      await logseq.UI.showMsg(m.fixed(marker, describeSteps(m, r.fixed)), 'success', { timeout: 6000 });
+  async function toast(feature: Feature, r: Extract<SwitchOnResult, { ok: true }>): Promise<void> {
+    const lock = feature === LOCK;
+    if (r.created.length)
+      await logseq.UI.showMsg(lock ? m.lock.created : m.created(feature), 'success', { timeout: 3000 });
+    if (r.fixed.length) {
+      const changes = describeSteps(m, r.fixed);
+      await logseq.UI.showMsg(lock ? m.lock.fixed(changes) : m.fixed(feature, changes), 'success', { timeout: 6000 });
+    }
   }
 
   async function toggleAll(): Promise<void> {
-    const target = masterTarget(masterState(rows.map((r) => r.on)));
+    const target = masterTarget(masterState(markerRows().map((r) => r.on)));
     masterBusy = true;
     update();
     try {
       // One after another: they share the switch property
-      for (const row of rows) if (row.on !== target) await toggle(row);
+      for (const row of markerRows()) if (row.on !== target) await toggle(row);
     } finally {
       masterBusy = false;
       if (root) update();
@@ -177,9 +186,10 @@ export function createSettingsDialog(graph: Graph): SettingsDialog {
     master.addEventListener('click', () => void toggleAll());
 
     const list = el('ul', { class: 'mt-rows' });
+    const lockList = el('ul', { class: 'mt-rows' });
     for (const row of rows) {
       row.box.addEventListener('click', () => void toggle(row));
-      list.append(el('li', {}, [row.box, row.errors]));
+      (isMarker(row.feature) ? list : lockList).append(el('li', {}, [row.box, row.errors]));
     }
 
     const dialog = el(
@@ -195,6 +205,8 @@ export function createSettingsDialog(graph: Graph): SettingsDialog {
         master,
         el('hr'),
         list,
+        el('hr'),
+        lockList,
       ],
     );
 
@@ -208,18 +220,18 @@ export function createSettingsDialog(graph: Graph): SettingsDialog {
     return backdrop;
   }
 
-  function newRow(marker: Marker, on: boolean): Row {
-    const box = checkbox(
-      [
-        el('span', { class: 'mt-label' }, [marker]),
-        el('code', {}, [`@${marker}(…)`]),
-        el('span', { class: 'mt-arrow', 'aria-hidden': 'true' }, ['→']),
-        el('code', {}, [`#${marker}`]),
-      ],
-      'mt-row',
-    );
+  function newRow(feature: Feature, on: boolean): Row {
+    const label = isMarker(feature)
+      ? [
+          el('span', { class: 'mt-label' }, [feature]),
+          el('code', {}, [`@${feature}(…)`]),
+          el('span', { class: 'mt-arrow', 'aria-hidden': 'true' }, ['→']),
+          el('code', {}, [`#${feature}`]),
+        ]
+      : [el('span', { class: 'mt-label' }, [m.settings.lock]), el('code', {}, [LOCK])];
+    const box = checkbox(label, 'mt-row');
     return {
-      marker,
+      feature,
       on,
       busy: false,
       problems: [],
@@ -232,9 +244,10 @@ export function createSettingsDialog(graph: Graph): SettingsDialog {
     if (root) return;
     m = await currentMessages();
     let loadError: string | null = null;
-    const switches = new Map<Marker, boolean>();
+    const features: Feature[] = [...MARKERS, LOCK];
+    const switches = new Map<Feature, boolean>();
     try {
-      for (const marker of MARKERS) switches.set(marker, await isSwitchedOn(graph, marker));
+      for (const feature of features) switches.set(feature, await isSwitchedOn(graph, feature));
     } catch (e) {
       console.error(LOG, 'reading the switches failed', e);
       loadError = m.settings.loadFailed(errorText(e));
@@ -243,7 +256,7 @@ export function createSettingsDialog(graph: Graph): SettingsDialog {
       logseq.App.getCurrentGraph().catch(() => null),
       logseq.App.getStateFromStore<string>('ui/theme').catch(() => 'light'),
     ]);
-    rows = MARKERS.map((marker) => newRow(marker, switches.get(marker) ?? false));
+    rows = features.map((feature) => newRow(feature, switches.get(feature) ?? false));
     root = build(current?.name ?? '', theme === 'dark' ? 'dark' : 'light', loadError);
     document.body.append(root);
     update();

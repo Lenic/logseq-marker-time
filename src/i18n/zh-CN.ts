@@ -11,6 +11,7 @@ export const zhCN: Messages = {
     close: '关闭',
     busy: '处理中…',
     show: '查看',
+    lock: '只读锁',
     loadFailed: (error) => `读取设置失败：${error}`,
   },
 
@@ -50,4 +51,20 @@ export const zhCN: Messages = {
   switchedOff: (marker, reason) => `#${marker} 的转换已关闭。${reason}`,
   convertFailed: (error) => `转换失败：${error}`,
   dropFailed: (error) => `#drop 删除线出错：${error}`,
+
+  lock: {
+    created: '只读锁：已创建属性',
+    fixed: (changes) => `只读锁：已自动修正——${changes.join('；')}`,
+    switchedOff: (reason) => `只读锁已关闭。${reason}`,
+    hint: '这个块是只读的，点它的锁图标才能编辑。',
+    noOwn: '锁来自父块或页面，这个块自己没有 readonly 属性。请先添加（在圆点上点右键）。',
+    menuAdd: '添加只读属性',
+    menuRemove: '移除只读属性',
+    added: '已添加只读属性：已锁定',
+    removed: '已移除只读属性',
+    already: '已经有 readonly 属性了。',
+    none: '没有 readonly 属性。',
+    off: '只读锁没有打开，请先在 Marker Time 的设置里打开。',
+    failed: (error) => `只读锁出错：${error}`,
+  },
 };

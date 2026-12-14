@@ -1,15 +1,14 @@
-// Switching a marker on and off. Switching on creates the marker's tag and properties when they
-// are missing and fixes them when they are wrong, but stops at anything it must not touch: an
+// Switching a feature (a marker or the read-only lock) on and off. Switching on creates its tag
+// and properties when they are missing and fixes them when they are wrong, but stops at anything it must not touch: an
 // entity of the same name that the plugin did not create (see MEMORY.md, section 5.1).
 import type { Graph } from '../logseq/graph';
-import type { Marker, Role } from '../model/markers';
+import type { Feature, Role } from '../model/markers';
 import type { Blocker, Snapshot, Step } from '../model/plan';
 
 import { errorText } from '../lib/error';
-import { roleIdent, roleName } from '../model/markers';
-import { planMarker } from '../model/plan';
+import { featureRoles, roleIdent, roleName, switchRole } from '../model/markers';
+import { planFeature } from '../model/plan';
 
-const ROLES: readonly Role[] = ['tag', 'time', 'enabled'];
 // Creating, then linking and fixing, then checking that nothing is left: more rounds than that
 // mean a fix did not take
 const MAX_ROUNDS = 3;
@@ -23,14 +22,14 @@ export type SwitchOnResult =
   | { ok: false; reason: 'missing'; steps: Step[] }
   | { ok: false; reason: 'failed'; error: string };
 
-export async function readSnapshot(graph: Graph, marker: Marker): Promise<Snapshot> {
-  const named = {} as Snapshot['named'];
-  const own = {} as Snapshot['own'];
-  for (const role of ROLES) {
-    named[role] = await graph.findByName(roleName(marker, role));
-    own[role] = await graph.findByIdent(roleIdent(marker, role));
+export async function readSnapshot(graph: Graph, feature: Feature): Promise<Snapshot> {
+  const named: Snapshot['named'] = {};
+  const own: Snapshot['own'] = {};
+  for (const role of featureRoles(feature)) {
+    named[role] = await graph.findByName(roleName(feature, role));
+    own[role] = await graph.findByIdent(roleIdent(feature, role));
   }
-  return { marker, named, own };
+  return { feature, named, own };
 }
 
 async function apply(graph: Graph, step: Step): Promise<void> {
@@ -56,19 +55,19 @@ function isCreate(step: Step): boolean {
   return step.kind === 'createProperty' || step.kind === 'createTag';
 }
 
-export async function switchOn(graph: Graph, marker: Marker, options: SwitchOnOptions = {}): Promise<SwitchOnResult> {
+export async function switchOn(graph: Graph, feature: Feature, options: SwitchOnOptions = {}): Promise<SwitchOnResult> {
   const create = options.create ?? true;
   const created: Step[] = [];
   const fixed: Step[] = [];
   const createdRoles = new Set<Role>();
   try {
     for (let round = 1; ; round++) {
-      const snapshot = await readSnapshot(graph, marker);
-      const { blockers, steps } = planMarker(snapshot);
+      const snapshot = await readSnapshot(graph, feature);
+      const { blockers, steps } = planFeature(snapshot);
       if (blockers.length) return { ok: false, reason: 'blocked', blockers };
-      const tag = snapshot.own.tag;
-      if (!steps.length && tag) {
-        if (!tag.enabled) await graph.setBlockProperty(tag.uuid, roleIdent(marker, 'enabled'), true);
+      const holder = snapshot.own[switchRole(feature)];
+      if (!steps.length && holder) {
+        if (!holder.enabled) await graph.setBlockProperty(holder.uuid, roleIdent(feature, 'enabled'), true);
         return { ok: true, created, fixed };
       }
       if (!create && steps.some(isCreate)) return { ok: false, reason: 'missing', steps: steps.filter(isCreate) };
@@ -90,12 +89,12 @@ export async function switchOn(graph: Graph, marker: Marker, options: SwitchOnOp
 }
 
 // Only clears the switch: nothing is deleted
-export async function switchOff(graph: Graph, marker: Marker): Promise<void> {
-  const tag = await graph.findByIdent(roleIdent(marker, 'tag'));
-  if (tag && !tag.deleted) await graph.setBlockProperty(tag.uuid, roleIdent(marker, 'enabled'), false);
+export async function switchOff(graph: Graph, feature: Feature): Promise<void> {
+  const holder = await graph.findByIdent(roleIdent(feature, switchRole(feature)));
+  if (holder && !holder.deleted) await graph.setBlockProperty(holder.uuid, roleIdent(feature, 'enabled'), false);
 }
 
-export async function isSwitchedOn(graph: Graph, marker: Marker): Promise<boolean> {
-  const tag = await graph.findByIdent(roleIdent(marker, 'tag'));
-  return tag !== null && !tag.deleted && tag.enabled;
+export async function isSwitchedOn(graph: Graph, feature: Feature): Promise<boolean> {
+  const holder = await graph.findByIdent(roleIdent(feature, switchRole(feature)));
+  return holder !== null && !holder.deleted && holder.enabled;
 }

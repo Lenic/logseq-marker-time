@@ -102,6 +102,12 @@ export function fakeGraph(entities: Entity[] = [], options: FakeOptions = {}): F
       if (block) block.properties[ident] = value;
       return Promise.resolve();
     },
+    removeBlockProperty(uuid, ident) {
+      write(`removeBlockProperty ${uuid} ${ident}`);
+      const block = graph.blocks.get(uuid);
+      if (block) Reflect.deleteProperty(block.properties, ident);
+      return Promise.resolve();
+    },
     readBlock(uuid) {
       const block = graph.blocks.get(uuid);
       return Promise.resolve(block ? { tagIds: [...block.tagIds], text: block.text } : null);
@@ -124,6 +130,19 @@ export function fakeGraph(entities: Entity[] = [], options: FakeOptions = {}): F
     },
     queryUuids() {
       return Promise.resolve([]);
+    },
+    queryRows() {
+      return Promise.resolve([]);
+    },
+    editBlock(uuid) {
+      calls.push(`editBlock ${uuid}`);
+      graph.editing = uuid;
+      return Promise.resolve();
+    },
+    exitEditing() {
+      calls.push('exitEditing');
+      graph.editing = null;
+      return Promise.resolve();
     },
     open() {
       /* navigation is not part of these tests */
