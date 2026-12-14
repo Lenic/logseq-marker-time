@@ -1,215 +1,217 @@
 # Marker Time
 
-一个 Logseq（DB 版）插件，主要功能是把 `@done(2026-12-11 11:49)` 这类时间标记，转换成标签和日期时间属性。另外还有：
+English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-- `@名字` 自动变成指向这个人页面的链接；
-- 带 `#drop` 标签的块显示删除线；
-- 只读锁：防止误改指定的块和页面；
-- 修复 Logseq 页面引用的悬停预览自己关掉的问题。
+A plugin for Logseq's DB version. Its main job: turn time markers like `@done(2026-12-11 11:49)` into a tag plus a date-and-time property. It also:
 
-设计和开发记录见 [`MEMORY.md`](MEMORY.md)。
+- turns `@Name` into a link to that person's page;
+- strikes through blocks tagged `#drop`;
+- adds a read-only lock that guards blocks and pages against accidental edits;
+- fixes page-reference previews that close on their own.
 
-## 要求
+The design notes and development log are in [`MEMORY.md`](MEMORY.md) (in Chinese).
 
-- Logseq **DB 版**（数据库图谱），在 2.0.4 上开发和测试。不支持文件（Markdown）图谱。
-- 插件提示信息有简体中文、英语、日语三种。
+## Requirements
 
-## 功能
+- Logseq **DB version** (database graphs). Built and tested on 2.0.4. File-based (Markdown) graphs are not supported.
+- Messages are available in English, Simplified Chinese and Japanese.
 
-### 设置对话框
+## Features
 
-点工具栏上的时钟图标，或在命令面板里运行「Marker Time：设置」，打开设置对话框。
+### Settings
 
-- 六种标记 `done`、`date`、`confirm`、`update`、`revert`、`drop` 各有一个开关；「全部标记」一次打开或关闭全部，部分打开时显示为半选。
-- 开关状态保存在图谱里（每个标记标签上隐藏的 `marker-enabled` 属性），所以每个图谱各自设置。
-- **打开**一个标记时，插件检查它的标签（如 `#done`）和属性（如 `done-time`）：
-  - 缺少的自动创建：`done-time` 是日期时间类型、单值、默认隐藏，并且是 `#done` 唯一的标签属性。
-  - 设置被改过的自动改回来，用提示告诉你改了什么。
-  - 图谱里已有同名的页面、标签或属性（不是本插件建的）时不会打开，在这一行用红字说明原因；点「查看」跳到那个同名的东西，改名或删除后再打开。
-- **关闭**一个标记只关掉开关，不删除任何东西。
-- 标记下面另有一个「只读锁」开关，规则相同：打开时检查、创建、修正 `readonly` 属性，开关状态保存在这个属性自己身上。「全部标记」不管它。
+Open the settings from the clock icon in the toolbar, or run **Marker Time: Settings** from the command palette.
 
-### 标记转换
+- Each of the six markers (`done`, `date`, `confirm`, `update`, `revert`, `drop`) has its own switch. **All markers** turns them all on or off, and shows a dash when only some are on.
+- Switches are stored in the graph itself (a hidden `marker-enabled` property on each marker tag), so every graph has its own settings.
+- When you **turn a marker on**, the plugin checks its tag (e.g. `#done`) and property (e.g. `done-time`):
+  - Anything missing is created. `done-time` is a single-value date-and-time property, hidden by default, and the only tag property of `#done`.
+  - Settings that have been changed are put back, and a message tells you what was fixed.
+  - If the graph already has a page, tag or property of the same name that this plugin didn't create, the switch stays off and the row explains why in red. Click **Show** to jump to it, rename or delete it, then try again.
+- **Turning a marker off** only flips the switch. Nothing is deleted.
+- Below the markers is a separate **Read-only lock** switch. It works the same way for the `readonly` property, and its state is stored on that property. **All markers** leaves it alone.
 
-在块里写 `@done(2026-12-11 11:49)`，**离开编辑状态时**（按 Esc、点到别处、切到别的块）自动转换：
+### Marker conversion
 
-| 写法 | 转换结果 |
+Write `@done(2026-12-11 11:49)` in a block. It is converted **when you leave the block** (press Esc, click elsewhere or move to another block):
+
+| You write | You get |
 |---|---|
-| `修好了 @done(2026-12-11 11:49)` | 文字变成 `修好了`，块加上 `#done`，`done-time` = 2026-12-11 11:49 |
-| `@date(2026-12-11)` | `#date`，`date-time` = 2026-12-11 00:00 |
-| `@confirm(…)`、`@update(…)`、`@revert(…)`、`@drop(…)` | 同理 |
+| `Fixed it @done(2026-12-11 11:49)` | The text becomes `Fixed it`, the block gets `#done`, and `done-time` is 2026-12-11 11:49 |
+| `@date(2026-12-11)` | `#date`, with `date-time` set to 2026-12-11 00:00 |
+| `@confirm(…)`, `@update(…)`, `@revert(…)`, `@drop(…)` | Same idea |
 
-- 时间可以写成 `2026-12-11 11:49`、`2026-12-11`（当天 00:00）或 `2026-12-11T11:49:05`，按本机时区解释。
-- 只转换在设置里**打开**的标记；关着的保持原样，不提示。
-- 块上已经有 `#done` 时，再写的 `@done(…)` 不转换，保留原文并提示。同一块里有两个 `@done(…)` 时，转换前一个。
-- 时间写错（例如 `2026-13-45`）的不转换，保留原文并提示。
-- 行内代码和代码块里的标记不转换。
-- 转换前会检查标记的标签和属性：设置被改过的自动改回来；改不回来、缺了或者出现了同名的东西时，不转换，**自动关掉这个标记**并说明原因，到设置里处理后重新打开即可。
-- 先加标签和时间，最后才删掉标记文字，中途出错不会丢内容。
-- 块里的其他引用保持原样：写回的文字就是编辑框里的文字去掉标记，和 Logseq 自己保存时一样。
+- Times can be written as `2026-12-11 11:49`, `2026-12-11` (midnight) or `2026-12-11T11:49:05`, and are read in your computer's time zone.
+- Only markers that are switched on are converted. The others are left as they are, silently.
+- If the block already has `#done`, another `@done(…)` is left in place and you get a warning. With two `@done(…)` in one block, the first one wins.
+- Invalid times (say `2026-13-45`) are left in place with a warning.
+- Markers inside inline code or code blocks are ignored.
+- Before converting, the plugin checks the marker's tag and property. Changed settings are put back. If that fails, or something is missing or clashes with another name, nothing is converted and **the marker is switched off**, with a message saying why. Fix the problem and turn it back on in the settings.
+- The tag and time are added first; the marker text is removed last, so an error halfway never loses your text.
+- Other references in the block stay exactly as they were: the plugin writes back what was in the editor, minus the markers, just as Logseq does when it saves.
 
-### @名字 链接
+### @Name links
 
-`@Dave` 或 `@小明` 在离开编辑状态时变成 `[@Dave]([[Dave]])`，即链接到同名页面；页面不存在时由 Logseq 新建。和标记写在同一块里时一起处理。
+When you leave the block, `@Dave` becomes `[@Dave]([[Dave]])`, a link to the page with that name. Logseq creates the page if it doesn't exist yet. Markers in the same block are handled in the same pass.
 
-- 名字由字母、数字、`_`、`-` 组成，中文、日文都可以。
-- 不转换的情况：邮箱（`me@example.com`）、网址里的 `@`、行内代码和代码块、已有的链接和页面引用，以及 `@done(…)` 这类标记。
-- 一直生效，没有开关。
+- Names are letters, digits, `_` and `-`, and may be Chinese or Japanese.
+- Left alone: email addresses (`me@example.com`), `@` inside URLs, inline code and code blocks, existing links and page references, and markers such as `@done(…)`.
+- Always on; there is no switch for it.
 
-### #drop 删除线
+### #drop strikethrough
 
-带 `#drop` 标签的块，以及**显示在它里面**的所有块，正文显示删除线，图片、视频等显示为灰度。判断依据是块当前显示在哪里，而不是它在数据里的父块：
+A block tagged `#drop`, and every block **shown inside it**, is drawn struck through, with images and videos in grayscale. What counts is where a block is displayed, not where it lives in the outline:
 
-| 场景 | 效果 |
+| Where the block is shown | Struck through? |
 |---|---|
-| `#drop` 块本身及其各层子块，在原位置显示 | 删除线 |
-| 上述子块在右侧栏打开、被引用到别处，或放大（zoom in）进入 | 无删除线 |
-| 任意块嵌入在 `#drop` 块里面 | 删除线 |
-| 正在编辑的块 | 原样显示 |
+| The `#drop` block and its children, in place | Yes |
+| One of those children opened in the sidebar, referenced elsewhere, or zoomed into | No |
+| Any block embedded inside a `#drop` block | Yes |
+| The block you are editing | No, shown as is |
 
-- 只认本插件建的 `#drop` 标签，同名的用户标签不算。
-- 和设置里 `drop` 的开关无关：开关只管转换，块上有 `#drop` 就显示删除线。
-- 属性区不加删除线。这个功能只改变显示效果，不修改任何数据。
+- Only the plugin's own `#drop` tag counts, not a user tag of the same name.
+- The `drop` switch in the settings only controls conversion. A block with `#drop` is always struck through.
+- Properties are never struck through. This only changes how blocks look; your data is untouched.
 
-### 只读锁
+### Read-only lock
 
-防止误改：被锁的块点了不会进入编辑，可以拖选、复制文字。这不是权限保护。
+Stops you from editing a block by accident: clicking a locked block doesn't open the editor, but you can still select and copy its text. It is a safety net, not access control.
 
-- 每个块（包括页面）可以有一个隐藏的复选框属性 `readonly`：
-  - 勾选（`true`）：锁定；
-  - 不勾（`false`）：解锁，覆盖上层的锁；
-  - 没有这个属性：跟随它显示在里面的那个块，页面正文里最上层的块跟随页面；都没有就可以编辑。
-- 继承按块在屏幕上**显示在哪里**判断，和 `#drop` 删除线一样：引用、嵌入跟随它所在的块；放大进入的块是根，不跟随页面；页面底部的「Linked references」和右侧栏不受这个页面的锁影响。
-- 页面标题永远可以编辑。
-- 块第一行的最右边显示图标：
+- Any block or page can have a hidden checkbox property, `readonly`:
+  - checked (`true`): locked;
+  - unchecked (`false`): unlocked, even if something above it is locked;
+  - not set: the block follows the block it is shown in, and top-level blocks follow their page. If nothing sets it, the block is editable.
+- As with `#drop`, what counts is **where a block is displayed**: references and embeds follow the block around them, a zoomed-in block starts fresh (it ignores the page), and a page's lock doesn't reach its Linked references or the right sidebar.
+- Page titles can always be edited.
+- An icon at the right end of the block's first line shows the state:
 
-| 图标 | 含义 | 单击 | 双击 |
+| Icon | Meaning | Click | Double-click |
 |---|---|---|---|
-| 橙色的锁 | 自己设了锁定 | 临时解锁并进入编辑 | 改成解锁 |
-| 灰色的淡锁（鼠标移上去变清楚） | 锁来自上层 | 临时解锁并进入编辑 | 提示要先给这个块添加属性 |
-| 蓝色的打开的锁 | 临时解锁，正在编辑 | 退出编辑（相当于 Esc），恢复锁定 | 自己有属性时切换，否则提示 |
-| 绿色的铅笔 | 自己设了解锁 | 正在编辑时退出编辑 | 改成锁定 |
-| 无 | 没有锁 | — | — |
+| Orange lock | Locked by the block itself | Unlock for one edit and start editing | Switch to unlocked |
+| Faint gray lock (darker on hover) | Locked from above | Unlock for one edit and start editing | Explains that the block needs its own property first |
+| Blue open lock | Unlocked for this edit | Stop editing (like Esc) and lock again | Flips the block's own value, if it has one |
+| Green pencil | Unlocked by the block itself | Stop editing, if you are | Switch to locked |
+| None | Not locked | — | — |
 
-- 临时解锁只放行这一次编辑，离开编辑后自动恢复锁定。单击要等约 0.3 秒，确认不是双击后才执行。
-- 页面标题右边也会显示页面自己的锁定或解锁图标：单击没有反应，双击切换。
-- 添加、移除 `readonly` 属性：在块的圆点上点右键，选「添加只读属性」（设为锁定）或「移除只读属性」（恢复跟随上层）；页面用右上角「…」菜单里的同名项。也可以用 Logseq 自己的「添加属性」，这样加上的初始值是不勾（解锁）。
-- 用键盘或其他方式进入了被锁的块时，插件会立即退出编辑并提示点锁图标。在临时解锁的块里按回车新建的块也处于锁定状态，同样会被退出编辑，要编辑它就点它的锁图标。
-- 在设置里关掉只读锁后，图标和锁定都不生效，`readonly` 的值保留。
+- Unlocking lasts for one edit. The block locks again as soon as you leave it. A click waits about 0.3 seconds to make sure it isn't the start of a double-click.
+- A page shows its own state next to its title. Clicking that icon does nothing; double-clicking it switches the page.
+- To add or remove the property, right-click a block's bullet and choose **Add read-only property** (locks it) or **Remove read-only property** (back to following its surroundings). For a page, use the same items in the **…** menu at the top right. Logseq's own **Add property** works too, but it starts the box unchecked (unlocked).
+- If you get into a locked block some other way, say with the keyboard, the plugin closes the editor and reminds you to use the lock icon. That includes a new block you create by pressing Enter inside an unlocked-for-one-edit block: it is locked too, so click its icon to edit it.
+- Switching the lock off in the settings hides the icons and stops all locking. The `readonly` values stay where they are.
 
-### 悬停预览修复
+### Preview fix
 
-Logseq 2.0.4 里，鼠标停在页面引用上不动时，如果预览从链接**上方**弹出（链接在窗口下半部分时），预览约 0.6 秒后就会自己关掉（2026-12-11 实测确认）。插件会让它保持打开。等 Logseq 修复后可以去掉这个功能（`src/features/preview-fix.ts`）。
+In Logseq 2.0.4, when you rest the mouse on a page reference and the preview opens **above** the link (which happens when the link is in the lower half of the window), the preview closes by itself after about 0.6 seconds (confirmed on 2026-12-11). The plugin keeps it open. Once Logseq fixes this, the workaround can go (`src/features/preview-fix.ts`).
 
-## 安装
+## Installation
 
-1. 构建插件（见下文「开发」）。
-2. 在 Logseq 中打开「设置 → 高级」，开启「开发者模式」。
-3. 打开「插件」页面，点击「加载未打包插件」，选择**本项目的根目录**。
+1. Build the plugin (see Development below).
+2. In Logseq, go to **Settings → Advanced** and turn on **Developer mode**.
+3. On the Plugins page, click **Load unpacked plugin** and pick **the root folder of this project**.
 
-Logseq 根据 `package.json` 的 `main` 字段加载 `dist/index.html`，所以必须先构建。
+Logseq loads `dist/index.html` (the `main` field of `package.json`), so you have to build first.
 
-插件 ID 是 `b0509291-1519-4e1c-92cf-b0a8a4e79b4c`（`package.json` 的 `logseq.id`）。标签和属性的内部名字都由它决定，**不要修改**。
+The plugin ID is `b0509291-1519-4e1c-92cf-b0a8a4e79b4c` (`logseq.id` in `package.json`). The internal names of every tag and property are derived from it, so **don't change it**.
 
-装好后打开设置对话框，打开需要的标记和只读锁：插件这时才会在当前图谱里创建它们的标签和属性。
+Once it's installed, open the settings and turn on the markers and the read-only lock you want. That is when the plugin creates their tags and properties in the current graph.
 
-### 从旧版升级
+### Upgrading from the old version
 
-旧版插件的 ID 是 `marker-time`，要先在 Logseq 里卸载旧版，再加载新版。
+The old plugin's ID was `marker-time`. Uninstall it in Logseq before loading this one.
 
-新版**不使用旧版的数据**：旧版的标签和属性建在用户命名空间里（例如用户标签 `#done`、属性 `done-time`、`Readonly`），新版的都建在插件自己的命名空间里。图谱里还留着旧版的同名标签或属性时，设置里对应的开关打不开，会提示冲突；需要先把旧数据转换过来，或者删掉同名的旧标签和属性。
+This version **doesn't reuse the old data**. The old plugin created its tags and properties in the user namespace (for example the user tag `#done` and the properties `done-time` and `Readonly`); this one keeps them in its own namespace. While the old tags or properties are still in the graph, the matching switches won't turn on and you'll see a name clash. Convert the old data first, or delete the old tags and properties.
 
-## 开发
+## Development
 
-### 环境
+### Setup
 
-- Node.js 26：项目根目录的 `.node-version` 指定了版本，`fnm` 进入目录时会自动切换。
-- pnpm：由 corepack 管理，版本固定在 `package.json` 的 `packageManager` 字段里。从 Node 25 起 Node 不再自带 corepack，需要先运行 `npm install -g corepack`，再运行 `corepack enable`。
+- Node.js 26. The `.node-version` file pins it, and `fnm` switches to it when you enter the folder.
+- pnpm, managed by corepack and pinned in the `packageManager` field of `package.json`. Node no longer ships corepack since version 25: run `npm install -g corepack`, then `corepack enable`.
 
 ```bash
 pnpm install
 ```
 
-### 常用命令
+### Scripts
 
-| 命令 | 作用 |
+| Command | What it does |
 |---|---|
-| `pnpm dev` | 监听源码变化并自动重新构建（不压缩、带 sourcemap） |
-| `pnpm build` | 类型检查后构建正式版本到 `dist/` |
-| `pnpm typecheck` | 只做类型检查 |
-| `pnpm lint` | ESLint 检查，包括 Prettier 格式和 import 顺序 |
-| `pnpm lint:fix` | 自动修复能修复的 lint 问题 |
-| `pnpm test` | 运行单元测试（Vitest） |
-| `pnpm check` | 依次运行类型检查、lint、测试 |
-| `pnpm release` | 构建并打包成 `release/logseq-marker-time-<版本号>.zip` |
+| `pnpm dev` | Rebuild on every change (unminified, with source maps) |
+| `pnpm build` | Type-check, then build for production into `dist/` |
+| `pnpm typecheck` | Type-check only |
+| `pnpm lint` | ESLint, including Prettier formatting and import order |
+| `pnpm lint:fix` | Fix what ESLint can fix |
+| `pnpm test` | Unit tests (Vitest) |
+| `pnpm check` | Type-check, lint and test, in that order |
+| `pnpm release` | Build and pack `release/logseq-marker-time-<version>.zip` |
 
-修改代码时运行 `pnpm dev`，每次保存后在 Logseq 的插件页面重新加载本插件即可看到效果。调试时打开 Logseq 的开发者工具（⌥⌘I），插件日志的前缀是 `[marker-time]`。
+While working, keep `pnpm dev` running and reload the plugin from Logseq's Plugins page after each save. Open Logseq's developer tools (⌥⌘I) to debug; the plugin's log lines start with `[marker-time]`.
 
-### 代码规范
+### Code style
 
-- TypeScript 严格模式，ESLint 用 typescript-eslint 的 `strictTypeChecked` 和 `stylisticTypeChecked` 规则集。
-- 格式由 Prettier 决定（配置在 `.prettierrc`），通过 ESLint 插件检查。
-- import 的写法和顺序由 ESLint 检查：类型导入单独写成 `import type`，排在最前；各组之间空一行。`pnpm lint:fix` 会自动整理。
-- 逻辑尽量写成纯函数，用单元测试覆盖；调用 Logseq API 的部分放在一层薄薄的接口后面。
+- Strict TypeScript, linted with typescript-eslint's `strictTypeChecked` and `stylisticTypeChecked` rule sets.
+- Prettier decides the formatting (see `.prettierrc`) and is checked through ESLint.
+- ESLint also checks imports: type imports go on their own `import type` lines, first, with a blank line between groups. `pnpm lint:fix` sorts them for you.
+- Keep logic in pure functions covered by unit tests, behind a thin layer that talks to the Logseq API.
 
-### 目录结构
+### Project layout
 
 ```
-├── index.html              # 入口页面，Vite 从这里开始构建
+├── index.html              # Entry page that Vite builds from
 ├── src/
-│   ├── main.ts             # 插件入口：注册工具栏按钮、命令和菜单，启动各个功能
-│   ├── model/              # 纯逻辑，不调用 Logseq API
-│   │   ├── markers.ts      # 六种标记和只读锁，以及标签和属性的名字、内部名字
-│   │   ├── marker-text.ts  # 找出文字里的标记、解析时间、算出转换后的文字
-│   │   ├── mention.ts      # 找出 @名字 并转成链接
-│   │   ├── drop.ts         # #drop 删除线的样式、查询，以及哪些块要加或去掉标记
-│   │   ├── lock.ts         # 只读锁：沿显示关系算出锁定状态、图标，以及点图标做什么
-│   │   ├── entity.ts       # 把查询结果整理成统一的实体
-│   │   ├── plan.ts         # 打开一个标记或只读锁要做什么：阻止的原因，或创建、修正的步骤
-│   │   └── switches.ts     # 「全部标记」的状态
-│   ├── logseq/             # 调用 Logseq API 的薄接口层
-│   │   ├── graph.ts        # 读写图谱（测试时换成内存里的假图谱）
-│   │   ├── editor-exit.ts  # 监听 Logseq 主窗口里编辑框失去焦点
-│   │   ├── host.ts         # 取得 Logseq 主窗口（插件运行在 iframe 里）
-│   │   └── locale.ts       # 读取 Logseq 的语言设置
+│   ├── main.ts             # Entry point: toolbar button, command, menus; starts each feature
+│   ├── model/              # Pure logic, no Logseq API calls
+│   │   ├── markers.ts      # The six markers and the lock: names and internal names of tags and properties
+│   │   ├── marker-text.ts  # Finds markers in text, parses times, computes the converted text
+│   │   ├── mention.ts      # Finds @Name and turns it into a link
+│   │   ├── drop.ts         # #drop strikethrough: style, query, which blocks to mark or unmark
+│   │   ├── lock.ts         # Read-only lock: state along what is displayed, icons, what a click does
+│   │   ├── entity.ts       # Normalises query results into entities
+│   │   ├── plan.ts         # What turning a marker or the lock on takes: blockers, or steps to create and fix
+│   │   └── switches.ts     # State of the "All markers" checkbox
+│   ├── logseq/             # Thin layer over the Logseq API
+│   │   ├── graph.ts        # Reads and writes the graph (swapped for an in-memory fake in tests)
+│   │   ├── editor-exit.ts  # Notices the editor losing focus in Logseq's main window
+│   │   ├── host.ts         # Gets Logseq's main window (the plugin runs in an iframe)
+│   │   └── locale.ts       # Reads Logseq's language setting
 │   ├── features/
-│   │   ├── switch.ts       # 打开、关闭标记和只读锁：反复「读取 → 计划 → 执行」直到没有要做的
-│   │   ├── convert.ts      # 转换一个块：@名字 转链接，检查标记、加标签和时间，写回文字
-│   │   ├── drop-strike.ts  # #drop 删除线：给显示中的块加标记属性
-│   │   ├── lock.ts         # 只读锁：显示图标、拦截点击、处理单击和双击、右键菜单的操作
-│   │   ├── preview-fix.ts  # 悬停预览修复
-│   │   └── on-exit.ts      # 何时转换：确认已离开编辑、内容已保存
+│   │   ├── switch.ts       # Turns markers and the lock on and off: read → plan → apply until nothing is left
+│   │   ├── convert.ts      # Converts one block: @Name links, marker checks, tag and time, writes the text back
+│   │   ├── drop-strike.ts  # #drop strikethrough: marks the blocks on screen
+│   │   ├── lock.ts         # Read-only lock: icons, blocking clicks, click and double-click, menu actions
+│   │   ├── preview-fix.ts  # Preview fix
+│   │   └── on-exit.ts      # When to convert: the block was really left and its text saved
 │   ├── ui/
-│   │   ├── settings-dialog.ts   # 设置对话框
+│   │   ├── settings-dialog.ts   # Settings dialog
 │   │   ├── settings-dialog.css
-│   │   └── describe.ts     # 把计划里的步骤和原因写成句子
+│   │   └── describe.ts     # Turns plan steps and blockers into sentences
 │   ├── i18n/
-│   │   ├── index.ts        # 根据 Logseq 的语言代码选择翻译（纯函数）
-│   │   ├── en.ts           # 英语（基准：决定所有提示的 key 和参数）
-│   │   ├── zh-CN.ts        # 简体中文
-│   │   └── ja.ts           # 日语
+│   │   ├── index.ts        # Picks the messages for Logseq's language code (pure)
+│   │   ├── en.ts           # English (the reference: defines every key and its parameters)
+│   │   ├── zh-CN.ts        # Simplified Chinese
+│   │   └── ja.ts           # Japanese
 │   └── lib/
-│       └── error.ts        # 错误信息格式化
-├── test/                   # 单元测试；fixtures.ts 里是模拟 Logseq 行为的假图谱
+│       └── error.ts        # Formats error messages
+├── test/                   # Unit tests; fixtures.ts has a fake graph that behaves like Logseq
 ├── scripts/
-│   └── pack.ts             # 打包 zip（由 Node 直接运行 TypeScript）
-└── dist/                   # 构建产物（不提交到 git）
+│   └── pack.ts             # Packs the zip (TypeScript run directly by Node)
+└── dist/                   # Build output (not in git)
 ```
 
-### 界面语言
+### Languages
 
-插件的文字跟随 Logseq 的语言设置（「设置 → 通用 → 语言」）：简体中文和繁體中文显示简体中文，日本語显示日语，其他语言显示英语。每次显示文字前都会重新读取设置，切换语言后不需要重载插件。开发者工具 Console 中的日志始终是英文。
+The plugin follows Logseq's language setting (**Settings → General → Language**): Simplified and Traditional Chinese get Simplified Chinese, 日本語 gets Japanese, and everything else gets English. The setting is read again before each message, so switching languages needs no reload. Console logs are always in English.
 
-新增或修改文字：
+To add or change a message:
 
-1. 在 `src/i18n/en.ts` 中添加 key。带参数的写成函数，例如 ``startFailed: (error: string) => `...` ``。
-2. 在 `zh-CN.ts` 和 `ja.ts` 中加上翻译。漏掉任何一种语言、或参数对不上，类型检查都会报错。
-3. 在 `test/i18n.test.ts` 里加上这条文字。
+1. Add the key to `src/i18n/en.ts`. Messages with parameters are functions, e.g. ``startFailed: (error: string) => `...` ``.
+2. Add the translations to `zh-CN.ts` and `ja.ts`. A missing language or a mismatched parameter is a type error.
+3. Add the message to `test/i18n.test.ts`.
 
-## 发布
+## Releasing
 
-目前只供自己使用，不发布到 Logseq 插件市场。
+For personal use only; it isn't published to the Logseq marketplace.
 
-1. 修改 `package.json` 中的 `version`。
-2. 运行 `pnpm release`。
-3. 把得到的 zip 解压，按「安装」一节的方法加载解压出来的目录。
+1. Bump `version` in `package.json`.
+2. Run `pnpm release`.
+3. Unzip the result and load the folder as described under Installation.
